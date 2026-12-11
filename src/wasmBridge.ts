@@ -5,24 +5,37 @@ export interface SimExports {
   sim_reset: () => void;
   sim_load_level: (idx: number) => void;
   sim_load_daily: (dateKey: number) => void;
-  sim_load_random: (seed: number) => void;
+  sim_restart: () => void;
   sim_step: (dt: number) => void;
   sim_set_time_of_day: (hours: number) => void;
   sim_set_theme: (idx: number) => void;
-  sim_tap_world: (wx: number, wz: number) => number;
-  sim_tap_cell: (idx: number) => number;
   sim_undo: () => number;
   sim_hint: () => number;
+  sim_tap_world: (wx: number, wz: number) => number;
+  sim_right_click_world: (wx: number, wz: number) => number;
+  sim_hover_world: (wx: number, wz: number) => number;
+  sim_begin_drag: (wx: number, wz: number) => number;
+  sim_update_drag: (wx: number, wz: number) => number;
+  sim_end_drag: (wx: number, wz: number) => number;
+  sim_tap_node: (idx: number) => number;
+  sim_cycle_edge: (idx: number) => number;
+  sim_cycle_edge_by_nodes: (a: number, b: number) => number;
+  sim_restore_edge: (idx: number, count: number) => void;
+  sim_finish_restore: (hintCount: number) => void;
   sim_scene_ptr: () => number;
   sim_scene_len: () => number;
   sim_state_ptr: () => number;
   sim_state_len: () => number;
-  sim_cells_ptr: () => number;
-  sim_cells_len: () => number;
+  sim_nodes_ptr: () => number;
+  sim_nodes_len: () => number;
+  sim_edges_ptr: () => number;
+  sim_edges_len: () => number;
+  sim_props_ptr: () => number;
+  sim_props_len: () => number;
 }
 
-export type SimPhase = 'menu' | 'playing' | 'complete';
-export type SimMode = 'campaign' | 'daily' | 'random';
+export type SimPhase = 'playing' | 'complete';
+export type SimMode = 'sequence' | 'daily';
 
 export interface CellTelemetry {
   index: number;
@@ -32,53 +45,96 @@ export interface CellTelemetry {
   lit: boolean;
 }
 
+export interface NodeTelemetry {
+  index: number;
+  col: number;
+  row: number;
+  target: number;
+  connected: number;
+  wx: number;
+  wy: number;
+  wz: number;
+  flags: number;
+  satisfied: boolean;
+  isolated: boolean;
+}
+
+export interface EdgeTelemetry {
+  index: number;
+  a: number;
+  b: number;
+  count: number;
+  isHorizontal: boolean;
+  midX: number;
+  midZ: number;
+  hasOverpass: boolean;
+  flags: number;
+}
+
+export interface PropTelemetry {
+  index: number;
+  col: number;
+  row: number;
+  kind: number; // 1=roadblock, 2=overpass
+  pflags: number;
+  wx: number;
+  wz: number;
+}
+
 export interface AudioEventCounters {
-  tapSeq: number;
-  streakSeq: number;
-  victorySeq: number;
+  primarySeq: number;
+  secondarySeq: number;
+  removeSeq: number;
+  satisfySeq: number;
+  blockedSeq: number;
   undoSeq: number;
   hintSeq: number;
+  victorySeq: number;
 }
 
 export interface SimSnapshot {
   phase: SimPhase;
   mode: SimMode;
   levelIndex: number;
-  gridSide: number;
-  moves: number;
-  parMoves: number;
-  score: number;
-  stars: number;
-  streak: number;
-  maxStreak: number;
-  litCount: number;
-  totalCells: number;
+  gridCols: number;
+  gridRows: number;
+  progressDone: number;
+  progressTotal: number;
   undoCount: number;
   hintCount: number;
-  hintCell: number;
   themeIdx: number;
   solarHour: number;
   isSettled: boolean;
-  lastTapCell: number;
-  lastTapDeltaLit: number;
-  seed: number;
-  cleanPct: number;
   shockProgress: number;
+  seed: number;
+  mechMask: number;
+  selectedNode: number;
+  hoveredNode: number;
+  hoveredEdge: number;
+  hintEdge: number;
+  hintAction: number; // 0=none, 1=add, 2=remove
+  alertKind: number;  // 0=none, 1=crossing, 2=capacity, 3=disconnected
+  activeEdges: number;
+  components: number;
   audio: AudioEventCounters;
 }
 
-const PHASE_NAMES: readonly SimPhase[] = ['menu', 'playing', 'complete'];
-const MODE_NAMES: readonly SimMode[] = ['campaign', 'daily', 'random'];
+const PHASE_NAMES: readonly SimPhase[] = ['playing', 'complete'];
+const MODE_NAMES: readonly SimMode[] = ['sequence', 'daily'];
 
 export class WasmSimulation {
   readonly exports: SimExports;
   readonly sceneFloats: number;
   readonly stateFloats: number;
-  readonly cellsFloats: number;
+  readonly nodesFloats: number;
+  readonly edgesFloats: number;
+  readonly propsFloats: number;
 
   private readonly scenePtr: number;
   private readonly statePtr: number;
-  private readonly cellsPtr: number;
+  private readonly nodesPtr: number;
+  private readonly edgesPtr: number;
+  private readonly propsPtr: number;
 
   private constructor(exports: SimExports) {
     this.exports = exports;
@@ -86,11 +142,15 @@ export class WasmSimulation {
     this.sceneFloats = exports.sim_scene_len();
     this.statePtr = exports.sim_state_ptr();
     this.stateFloats = exports.sim_state_len();
-    this.cellsPtr = exports.sim_cells_ptr();
-    this.cellsFloats = exports.sim_cells_len();
+    this.nodesPtr = exports.sim_nodes_ptr();
+    this.nodesFloats = exports.sim_nodes_len();
+    this.edgesPtr = exports.sim_edges_ptr();
+    this.edgesFloats = exports.sim_edges_len();
+    this.propsPtr = exports.sim_props_ptr();
+    this.propsFloats = exports.sim_props_len();
   }
 
-  static async load(wasmUrl = './game.wasm'): Promise<WasmSimulation> {
+  static async load(wasmUrl: string): Promise<WasmSimulation> {
     const decoder = new TextDecoder();
     let wasmMemory: WebAssembly.Memory | null = null;
     let stdoutBuf = '';
@@ -189,54 +249,121 @@ export class WasmSimulation {
 
   getSnapshot(): SimSnapshot {
     const s = this.getStateView();
-    const seedLo = Math.round(s[25]) & 0xffff;
-    const seedHi = Math.round(s[26]) & 0xffff;
+    const seedLo = Math.round(s[13]) & 0xffff;
+    const seedHi = Math.round(s[14]) & 0xffff;
     return {
-      phase: PHASE_NAMES[Math.round(s[0])] ?? 'menu',
-      mode: MODE_NAMES[Math.round(s[1])] ?? 'campaign',
+      phase: PHASE_NAMES[Math.round(s[0])] ?? 'playing',
+      mode: MODE_NAMES[Math.round(s[1])] ?? 'sequence',
       levelIndex: Math.round(s[2]),
-      gridSide: Math.round(s[3]),
-      moves: Math.round(s[4]),
-      parMoves: Math.round(s[5]),
-      score: Math.round(s[6]),
-      stars: Math.round(s[7]),
-      streak: Math.round(s[8]),
-      maxStreak: Math.round(s[9]),
-      litCount: Math.round(s[10]),
-      totalCells: Math.round(s[11]),
-      undoCount: Math.round(s[12]),
-      hintCount: Math.round(s[13]),
-      hintCell: Math.round(s[14]),
-      themeIdx: Math.round(s[15]),
-      solarHour: s[16],
-      isSettled: s[17] > 0.5,
-      lastTapCell: Math.round(s[23]),
-      lastTapDeltaLit: Math.round(s[24]),
+      gridCols: Math.round(s[3]),
+      gridRows: Math.round(s[4]),
+      progressDone: Math.round(s[5]),
+      progressTotal: Math.round(s[6]),
+      undoCount: Math.round(s[7]),
+      hintCount: Math.round(s[8]),
+      themeIdx: Math.round(s[9]),
+      solarHour: s[10],
+      isSettled: s[11] > 0.5,
+      shockProgress: s[12] ?? 0,
       seed: ((seedHi << 16) | seedLo) >>> 0,
-      cleanPct: Math.round(s[27]),
-      shockProgress: s[28] ?? 0,
+      mechMask: Math.round(s[15]),
       audio: {
-        tapSeq: Math.round(s[18]),
-        streakSeq: Math.round(s[19]),
-        victorySeq: Math.round(s[20]),
+        primarySeq: Math.round(s[16]),
+        secondarySeq: Math.round(s[17]),
+        removeSeq: Math.round(s[18]),
+        satisfySeq: Math.round(s[19]),
+        blockedSeq: Math.round(s[20]),
         undoSeq: Math.round(s[21]),
         hintSeq: Math.round(s[22]),
+        victorySeq: Math.round(s[23]),
       },
+      selectedNode: Math.round(s[24]),
+      hoveredNode: Math.round(s[25]),
+      hoveredEdge: Math.round(s[26]),
+      hintEdge: Math.round(s[27]),
+      hintAction: Math.round(s[28]),
+      alertKind: Math.round(s[29]),
+      activeEdges: Math.round(s[30]),
+      components: Math.round(s[31]),
     };
   }
 
-  getCells(): CellTelemetry[] {
+  getNodes(): NodeTelemetry[] {
     const snap = this.getSnapshot();
-    const view = new Float32Array(this.exports.memory.buffer, this.cellsPtr, this.cellsFloats);
-    const out: CellTelemetry[] = [];
-    for (let i = 0; i < snap.totalCells; i++) {
-      const off = i * 4;
+    const view = new Float32Array(this.exports.memory.buffer, this.nodesPtr, this.nodesFloats);
+    const out: NodeTelemetry[] = [];
+    for (let i = 0; i < snap.progressTotal; i++) {
+      const off = i * 8;
+      const flags = Math.round(view[off + 6]);
       out.push({
         index: i,
-        wx: view[off],
-        wy: view[off + 1],
-        wz: view[off + 2],
-        lit: view[off + 3] > 0.5,
+        col: Math.round(view[off + 0]),
+        row: Math.round(view[off + 1]),
+        target: Math.round(view[off + 2]),
+        connected: Math.round(view[off + 3]),
+        wx: view[off + 4],
+        wy: 0.04,
+        wz: view[off + 5],
+        flags,
+        satisfied: (flags & 2) !== 0,
+        isolated: (flags & 4) !== 0,
+      });
+    }
+    return out;
+  }
+
+  getCells(): CellTelemetry[] {
+    return this.getNodes().map((n) => ({
+      index: n.index,
+      wx: n.wx,
+      wy: n.wy,
+      wz: n.wz,
+      lit: n.satisfied,
+    }));
+  }
+
+  getEdges(): EdgeTelemetry[] {
+    const view = new Float32Array(this.exports.memory.buffer, this.edgesPtr, this.edgesFloats);
+    const nodes = this.getNodes();
+    const maxEdges = Math.floor(this.edgesFloats / 8);
+    const out: EdgeTelemetry[] = [];
+    for (let i = 0; i < maxEdges; i++) {
+      const off = i * 8;
+      const a = Math.round(view[off + 0]);
+      const b = Math.round(view[off + 1]);
+      if (a === 0 && b === 0) break;
+      if (a >= nodes.length || b >= nodes.length) break;
+      out.push({
+        index: i,
+        a,
+        b,
+        count: Math.round(view[off + 2]),
+        isHorizontal: view[off + 3] < 0.5,
+        midX: view[off + 4],
+        midZ: view[off + 5],
+        hasOverpass: view[off + 6] > 0.5,
+        flags: Math.round(view[off + 7]),
+      });
+    }
+    return out;
+  }
+
+  getProps(): PropTelemetry[] {
+    const view = new Float32Array(this.exports.memory.buffer, this.propsPtr, this.propsFloats);
+    const maxProps = Math.floor(this.propsFloats / 8);
+    const out: PropTelemetry[] = [];
+    for (let i = 0; i < maxProps; i++) {
+      const off = i * 8;
+      const kind = Math.round(view[off + 2]);
+      if (kind === 0) break;
+      out.push({
+        index: i,
+        col: Math.round(view[off + 0]),
+        row: Math.round(view[off + 1]),
+        kind,
+        pflags: Math.round(view[off + 3]),
+        wx: view[off + 4],
+        wz: view[off + 5],
       });
     }
     return out;
@@ -254,8 +381,8 @@ export class WasmSimulation {
     this.exports.sim_load_daily(dateKey);
   }
 
-  loadRandom(seed: number): void {
-    this.exports.sim_load_random(seed >>> 0);
+  restart(): void {
+    this.exports.sim_restart();
   }
 
   step(dt: number): void {
@@ -274,8 +401,36 @@ export class WasmSimulation {
     return this.exports.sim_tap_world(wx, wz) === 1;
   }
 
-  tapCell(idx: number): boolean {
-    return this.exports.sim_tap_cell(idx) === 1;
+  rightClickWorld(wx: number, wz: number): boolean {
+    return this.exports.sim_right_click_world(wx, wz) === 1;
+  }
+
+  hoverWorld(wx: number, wz: number): boolean {
+    return this.exports.sim_hover_world(wx, wz) === 1;
+  }
+
+  beginDrag(wx: number, wz: number): number {
+    return this.exports.sim_begin_drag(wx, wz);
+  }
+
+  updateDrag(wx: number, wz: number): number {
+    return this.exports.sim_update_drag(wx, wz);
+  }
+
+  endDrag(wx: number, wz: number): boolean {
+    return this.exports.sim_end_drag(wx, wz) === 1;
+  }
+
+  tapNode(idx: number): boolean {
+    return this.exports.sim_tap_node(idx) === 1;
+  }
+
+  cycleEdge(idx: number): boolean {
+    return this.exports.sim_cycle_edge(idx) === 1;
+  }
+
+  cycleEdgeByNodes(a: number, b: number): boolean {
+    return this.exports.sim_cycle_edge_by_nodes(a, b) === 1;
   }
 
   undo(): boolean {
@@ -284,5 +439,12 @@ export class WasmSimulation {
 
   hint(): number {
     return this.exports.sim_hint();
+  }
+
+  restoreBoard(edgeCounts: readonly number[], hintCount: number): void {
+    for (let i = 0; i < edgeCounts.length; i++) {
+      this.exports.sim_restore_edge(i, edgeCounts[i]);
+    }
+    this.exports.sim_finish_restore(hintCount);
   }
 }

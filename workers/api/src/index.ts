@@ -5,31 +5,14 @@ export interface Env {
   MIN_APP_VERSION?: string;
 }
 
-const BOARD_KEY_RE = /^(?:curated:[0-4]|daily:20[2-9][0-9](?:0[1-9]|1[0-2])(?:0[1-9]|[12][0-9]|3[01]))$/;
+const KNOWN_GAMES = new Set(['bridges']);
+const BOARD_KEY_RE = /^(?:level:(?:0|[1-9]\d{0,5})|daily:20[2-9][0-9](?:0[1-9]|1[0-2])(?:0[1-9]|[12][0-9]|3[01]))$/;
 const AVATAR_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
-const SYNC_CODE_RE = /^PP-[A-Z2-9]{4}-[A-Z2-9]{2}$/;
+const SYNC_CODE_RE = /^LH-[A-Z2-9]{4}-[A-Z2-9]{2}$/;
 const REQUEST_ID_RE = /^[A-Za-z0-9._-]{8,64}$/;
 const SYNC_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const DAILY_MAX_SCORE_CEILING = 5500;
 const LINK_CODE_TTL_MS = 15 * 60 * 1000;
 const SUBMIT_COOLDOWN_MS = 1200;
-const BOUNDS_CACHE_TTL_MS = 60_000;
-
-const boundsCacheByDb = new WeakMap<D1Database, { expiresAt: number; map: Map<string, number> }>();
-
-async function getCuratedMaxScore(db: D1Database, boardKey: string, nowMs: number): Promise<number | null> {
-  const cached = boundsCacheByDb.get(db);
-  if (cached && nowMs < cached.expiresAt) {
-    return cached.map.get(boardKey) ?? null;
-  }
-  const rows = await db.prepare('SELECT board_key, max_score FROM level_bounds').all<{ board_key: string; max_score: number }>();
-  const map = new Map<string, number>();
-  for (const r of rows.results ?? []) {
-    map.set(r.board_key, Number(r.max_score));
-  }
-  boundsCacheByDb.set(db, { expiresAt: nowMs + BOUNDS_CACHE_TTL_MS, map });
-  return map.get(boardKey) ?? null;
-}
 
 function logEvent(level: 'info' | 'warn' | 'error', event: string, requestId: string, fields: Record<string, unknown> = {}): void {
   const payload = JSON.stringify({ level, event, requestId, ts: Date.now(), ...fields });
@@ -103,7 +86,7 @@ function generateSyncCode(): string {
   const bytes = new Uint8Array(6);
   crypto.getRandomValues(bytes);
   const pick = (i: number) => SYNC_ALPHABET[bytes[i] % SYNC_ALPHABET.length];
-  return `PP-${pick(0)}${pick(1)}${pick(2)}${pick(3)}-${pick(4)}${pick(5)}`;
+  return `LH-${pick(0)}${pick(1)}${pick(2)}${pick(3)}-${pick(4)}${pick(5)}`;
 }
 
 function sanitizeDisplayName(raw: unknown): string {
@@ -181,63 +164,58 @@ function isVersionBelow(current: string, min: string): boolean {
   return false;
 }
 
-async function validateAndUpsertScore(
+function formatUtcDateKey(nowMs: number): string {
+  return new Date(nowMs).toISOString().slice(0, 10).replaceAll('-', '');
+}
+
+async function validateAndUpsertCompletion(
   env: Env,
   userId: string,
   nowMs: number,
-  requestId: string,
   raw: Record<string, unknown>,
-): Promise<{ ok: true; boardKey: string; score: number } | { ok: false; status: number; error: string }> {
+): Promise<{ ok: true; gameId: string; boardKey: string; noHints: boolean } | { ok: false; status: number; error: string }> {
+  const gameId = typeof raw.gameId === 'string' ? raw.gameId.trim() : '';
+  if (!KNOWN_GAMES.has(gameId)) return { ok: false, status: 400, error: 'unknown_game' };
+
   const boardKey = typeof raw.boardKey === 'string' ? raw.boardKey.trim() : '';
   if (!BOARD_KEY_RE.test(boardKey)) return { ok: false, status: 400, error: 'invalid_board_key' };
 
-  const score = Math.trunc(Number(raw.score));
-  const stars = Math.trunc(Number(raw.stars));
-  const maxStreak = Math.trunc(Number(raw.maxStreak ?? 0));
-  const cleanPct = Math.trunc(Number(raw.cleanPct ?? 100));
-  if (!Number.isFinite(score) || score < 0 || stars < 1 || stars > 3 || maxStreak < 0 || maxStreak > 64 || cleanPct < 0 || cleanPct > 100) {
-    return { ok: false, status: 400, error: 'invalid_score_fields' };
-  }
-
-  let maxAllowed = DAILY_MAX_SCORE_CEILING;
-  if (boardKey.startsWith('curated:')) {
-    const boundMax = await getCuratedMaxScore(env.DB, boardKey, nowMs);
-    if (boundMax === null) return { ok: false, status: 404, error: 'unknown_board' };
-    maxAllowed = boundMax;
-  } else if (boardKey.startsWith('daily:')) {
+  let kind = 'level';
+  let levelNum = -1;
+  if (boardKey.startsWith('daily:')) {
+    kind = 'daily';
     const dateStr = boardKey.slice('daily:'.length);
     if (dateStr > formatUtcDateKey(nowMs + 86_400_000)) {
       return { ok: false, status: 400, error: 'board_not_open_yet' };
     }
+  } else {
+    levelNum = Number.parseInt(boardKey.slice('level:'.length), 10);
   }
 
-  if (score > maxAllowed) {
-    logEvent('warn', 'score_rejected', requestId, { userId, boardKey, score, maxAllowed });
-    return { ok: false, status: 400, error: 'score_exceeds_bound' };
-  }
+  const noHintsInt = raw.noHints === true || raw.noHints === 1 ? 1 : 0;
+  const rawCompletedAt = Number(raw.completedAt ?? nowMs);
+  const completedAt =
+    Number.isFinite(rawCompletedAt) && rawCompletedAt > 0 && rawCompletedAt <= nowMs + 86_400_000
+      ? Math.trunc(rawCompletedAt)
+      : nowMs;
+  const cleanAt = noHintsInt === 1 ? completedAt : 0;
 
   await env.DB.prepare(
-    `INSERT INTO scores (board_key, user_id, score, stars, max_streak, clean_pct, updated_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-     ON CONFLICT (board_key, user_id) DO UPDATE SET
-       score = MAX(scores.score, excluded.score),
-       stars = MAX(scores.stars, excluded.stars),
-       max_streak = MAX(scores.max_streak, excluded.max_streak),
-       clean_pct = MAX(scores.clean_pct, excluded.clean_pct),
-       updated_at = CASE WHEN excluded.score > scores.score THEN excluded.updated_at ELSE scores.updated_at END
-     WHERE excluded.score > scores.score
-        OR excluded.stars > scores.stars
-        OR excluded.max_streak > scores.max_streak
-        OR excluded.clean_pct > scores.clean_pct`,
+    `INSERT INTO completions (game_id, board_key, user_id, kind, level_num, no_hints, completed_at, clean_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+     ON CONFLICT (game_id, board_key, user_id) DO UPDATE SET
+       no_hints = MAX(completions.no_hints, excluded.no_hints),
+       clean_at = CASE
+         WHEN completions.no_hints = 0 AND excluded.no_hints = 1 THEN excluded.clean_at
+         ELSE completions.clean_at
+       END,
+       completed_at = MIN(completions.completed_at, excluded.completed_at)
+     WHERE excluded.no_hints > completions.no_hints`,
   )
-    .bind(boardKey, userId, score, stars, maxStreak, cleanPct, nowMs)
+    .bind(gameId, boardKey, userId, kind, levelNum, noHintsInt, completedAt, cleanAt)
     .run();
 
-  return { ok: true, boardKey, score };
-}
-
-function formatUtcDateKey(nowMs: number): string {
-  return new Date(nowMs).toISOString().slice(0, 10).replaceAll('-', '');
+  return { ok: true, gameId, boardKey, noHints: noHintsInt === 1 };
 }
 
 export default {
@@ -258,13 +236,13 @@ export default {
 
     try {
       if (request.method === 'GET' && pathname === '/api/health') {
-        const row = await env.DB.prepare('SELECT COUNT(*) AS cnt FROM level_bounds').first<{ cnt: number }>();
-        const boundsCount = Number(row?.cnt ?? 0);
+        const row = await env.DB.prepare('SELECT COUNT(*) AS cnt FROM users').first<{ cnt: number }>();
         return jsonResponse(
           {
             ok: true,
             db: 'ok',
-            boundsCount,
+            usersCount: Number(row?.cnt ?? 0),
+            gamesCount: KNOWN_GAMES.size,
             version: env.APP_VERSION ?? '0.1.0',
             requestId,
           },
@@ -274,15 +252,7 @@ export default {
       }
 
       if (request.method === 'GET' && pathname === '/api/time') {
-        return jsonResponse(
-          {
-            nowMs,
-            dateKey: formatUtcDateKey(nowMs),
-            requestId,
-          },
-          200,
-          cors,
-        );
+        return jsonResponse({ nowMs, dateKey: formatUtcDateKey(nowMs), requestId }, 200, cors);
       }
 
       if (request.method === 'POST' && pathname === '/api/auth/register') {
@@ -396,7 +366,7 @@ export default {
         );
       }
 
-      if (request.method === 'POST' && pathname === '/api/scores') {
+      if (request.method === 'POST' && pathname === '/api/completions') {
         if (env.MIN_APP_VERSION && isVersionBelow(request.headers.get('X-App-Version') ?? '', env.MIN_APP_VERSION)) {
           return jsonResponse({ error: 'upgrade_required', minVersion: env.MIN_APP_VERSION, requestId }, 426, cors);
         }
@@ -410,14 +380,18 @@ export default {
         const body = await readJsonBody(request);
         if (!body) return jsonResponse({ error: 'invalid_json', requestId }, 400, cors);
 
-        const outcome = await validateAndUpsertScore(env, user.userId, nowMs, requestId, body);
+        const outcome = await validateAndUpsertCompletion(env, user.userId, nowMs, body);
         if (!outcome.ok) return jsonResponse({ error: outcome.error, requestId }, outcome.status, cors);
 
         await env.DB.prepare('UPDATE users SET last_submit_ms = ?1, updated_at = ?1 WHERE user_id = ?2')
           .bind(nowMs, user.userId)
           .run();
 
-        return jsonResponse({ ok: true, boardKey: outcome.boardKey, score: outcome.score, requestId }, 200, cors);
+        return jsonResponse(
+          { ok: true, gameId: outcome.gameId, boardKey: outcome.boardKey, noHints: outcome.noHints, requestId },
+          200,
+          cors,
+        );
       }
 
       if (request.method === 'POST' && pathname === '/api/me/sync') {
@@ -428,33 +402,32 @@ export default {
         if (!user) return jsonResponse({ error: 'unauthorized', requestId }, 401, cors);
 
         const body = (await readJsonBody(request)) ?? {};
-        const incoming = Array.isArray(body.scores) ? body.scores.slice(0, 100) : [];
+        const incoming = Array.isArray(body.completions) ? body.completions.slice(0, 500) : [];
         for (const item of incoming) {
           if (item && typeof item === 'object' && !Array.isArray(item)) {
-            await validateAndUpsertScore(env, user.userId, nowMs, requestId, item as Record<string, unknown>);
+            await validateAndUpsertCompletion(env, user.userId, nowMs, item as Record<string, unknown>);
           }
         }
 
         const merged = await env.DB.prepare(
-          `SELECT board_key, score, stars, max_streak, clean_pct
-           FROM scores
+          `SELECT game_id, board_key, no_hints, completed_at
+           FROM completions
            WHERE user_id = ?1
-           ORDER BY updated_at DESC
-           LIMIT 200`,
+           ORDER BY completed_at DESC
+           LIMIT 1000`,
         )
           .bind(user.userId)
-          .all<{ board_key: string; score: number; stars: number; max_streak: number; clean_pct: number }>();
+          .all<{ game_id: string; board_key: string; no_hints: number; completed_at: number }>();
 
         return jsonResponse(
           {
             ok: true,
             profile: { displayName: user.displayName, avatarColor: user.avatarColor },
-            scores: (merged.results ?? []).map((r) => ({
+            completions: (merged.results ?? []).map((r) => ({
+              gameId: r.game_id,
               boardKey: r.board_key,
-              score: r.score,
-              stars: r.stars,
-              maxStreak: r.max_streak,
-              cleanPct: r.clean_pct,
+              noHints: r.no_hints === 1,
+              completedAt: r.completed_at,
             })),
             requestId,
           },
@@ -464,28 +437,46 @@ export default {
       }
 
       if (request.method === 'GET' && pathname === '/api/leaderboard') {
-        const boardKey = url.searchParams.get('board')?.trim() ?? '';
-        if (!BOARD_KEY_RE.test(boardKey)) {
-          return jsonResponse({ error: 'invalid_board_key', requestId }, 400, cors);
+        const gameId = url.searchParams.get('game')?.trim() ?? 'bridges';
+        const kind = url.searchParams.get('kind')?.trim() ?? 'progress';
+        if (!KNOWN_GAMES.has(gameId)) {
+          return jsonResponse({ error: 'unknown_game', requestId }, 400, cors);
+        }
+        if (kind !== 'progress' && kind !== 'daily') {
+          return jsonResponse({ error: 'invalid_leaderboard_kind', requestId }, 400, cors);
         }
 
-        const result = await env.DB.prepare(
-          `SELECT s.user_id, u.display_name, u.avatar_color, s.score, s.stars, s.max_streak, s.clean_pct
-           FROM scores s
-           JOIN users u ON u.user_id = s.user_id
-           WHERE s.board_key = ?1
-           ORDER BY s.score DESC, s.stars DESC, s.max_streak DESC, s.updated_at ASC
-           LIMIT 50`,
-        )
-          .bind(boardKey)
+        const sql =
+          kind === 'progress'
+            ? `SELECT c.user_id, u.display_name, u.avatar_color,
+                      COUNT(*) AS count_val,
+                      (MAX(c.level_num) + 1) AS max_level,
+                      MAX(c.clean_at) AS last_clean_at
+               FROM completions c
+               JOIN users u ON u.user_id = c.user_id
+               WHERE c.game_id = ?1 AND c.kind = 'level' AND c.no_hints = 1
+               GROUP BY c.user_id
+               ORDER BY count_val DESC, max_level DESC, last_clean_at ASC
+               LIMIT 50`
+            : `SELECT c.user_id, u.display_name, u.avatar_color,
+                      COUNT(*) AS count_val,
+                      0 AS max_level,
+                      MAX(c.clean_at) AS last_clean_at
+               FROM completions c
+               JOIN users u ON u.user_id = c.user_id
+               WHERE c.game_id = ?1 AND c.kind = 'daily' AND c.no_hints = 1
+               GROUP BY c.user_id
+               ORDER BY count_val DESC, last_clean_at ASC
+               LIMIT 50`;
+
+        const result = await env.DB.prepare(sql)
+          .bind(gameId)
           .all<{
             user_id: string;
             display_name: string;
             avatar_color: string;
-            score: number;
-            stars: number;
-            max_streak: number;
-            clean_pct: number;
+            count_val: number;
+            max_level: number;
           }>();
 
         const entries = (result.results ?? []).map((r, idx) => ({
@@ -493,13 +484,11 @@ export default {
           userId: r.user_id,
           displayName: r.display_name,
           avatarColor: r.avatar_color,
-          score: r.score,
-          stars: r.stars,
-          maxStreak: r.max_streak,
-          cleanPct: r.clean_pct,
+          count: Number(r.count_val),
+          maxLevel: Number(r.max_level),
         }));
 
-        return jsonResponse({ boardKey, entries, requestId }, 200, cors);
+        return jsonResponse({ gameId, kind, entries, requestId }, 200, cors);
       }
 
       if (request.method === 'POST' && pathname === '/api/feedback') {

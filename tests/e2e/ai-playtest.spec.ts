@@ -3,6 +3,7 @@ import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import { projectWorldToScreen } from '../../src/camera';
 import { analyzePngPixels, diffPngPct } from './pixel-audit';
+import { solvePublicBoard } from './solve-public';
 
 const REPORT_DIR = path.resolve(process.cwd(), 'test-results');
 const SHOT_DIR = path.join(REPORT_DIR, 'ai-playtest');
@@ -10,11 +11,8 @@ const SHOT_DIR = path.join(REPORT_DIR, 'ai-playtest');
 interface LevelReport {
   label: string;
   mode: string;
-  gridSide: number;
-  parMoves: number;
-  moves: number;
-  stars: number;
-  score: number;
+  grid: string;
+  edgesPlaced: number;
   attemptedTaps: number;
   successfulTaps: number;
   settledAfterWin: boolean;
@@ -35,7 +33,8 @@ interface SolarAudit {
   diffFromMiddayPct: number;
 }
 
-test('Autonomous AI Playtest & Feedback Report (all modes, real taps, themes, solar, idle & ergonomics)', async ({ page }) => {
+test('Autonomous AI Playtest & Feedback Report (all tiers, endless, daily, themes, solar, 0-FPS idle)', async ({ page }) => {
+  test.setTimeout(300_000);
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   const runtimeErrors: string[] = [];
   page.on('console', (msg) => {
@@ -47,45 +46,51 @@ test('Autonomous AI Playtest & Feedback Report (all modes, real taps, themes, so
   await page.waitForFunction(() => Boolean(window.__GAME_TEST__), null, { timeout: 25_000 });
   await page.evaluate(() => window.__GAME_TEST__!.stepTicks(6));
 
-  async function realTouchCell(idx: number): Promise<boolean> {
-    const info = await page.evaluate((cellIdx) => {
-      const c = window.__GAME_TEST__!.getCells()[cellIdx];
+  async function realTouchNode(nodeIdx: number): Promise<void> {
+    const info = await page.evaluate((idx) => {
+      const n = window.__GAME_TEST__!.getNodes()[idx];
       const r = document.getElementById('game-canvas')!.getBoundingClientRect();
-      return { wx: c.wx, wy: c.wy, wz: c.wz, left: r.left, top: r.top, width: r.width, height: r.height };
-    }, idx);
+      return { wx: n.wx, wy: n.wy, wz: n.wz, left: r.left, top: r.top, width: r.width, height: r.height };
+    }, nodeIdx);
     const proj = projectWorldToScreen(info.wx, info.wy, info.wz, info.width / info.height);
-    const beforeMoves = (await page.evaluate(() => window.__GAME_TEST__!.getSnapshot())).moves;
     await page.touchscreen.tap(info.left + proj.screenX * info.width, info.top + proj.screenY * info.height);
-    await page.evaluate(() => window.__GAME_TEST__!.stepTicks(8));
-    const afterMoves = (await page.evaluate(() => window.__GAME_TEST__!.getSnapshot())).moves;
-    return afterMoves > beforeMoves;
   }
 
   async function playBoardToCompletion(label: string): Promise<LevelReport> {
+    const { nodes, edges, props } = await page.evaluate(() => ({
+      nodes: window.__GAME_TEST__!.getNodes(),
+      edges: window.__GAME_TEST__!.getEdges(),
+      props: window.__GAME_TEST__!.getProps(),
+    }));
+    const sol = solvePublicBoard(nodes, edges, props);
     let attemptedTaps = 0;
     let successfulTaps = 0;
-    for (let step = 0; step < 24; step++) {
-      const snap = await page.evaluate(() => window.__GAME_TEST__!.getSnapshot());
-      if (snap.phase === 'complete') break;
-      const hint = await page.evaluate(() => window.__GAME_TEST__!.hint());
-      if (hint < 0) break;
-      attemptedTaps++;
-      if (await realTouchCell(hint)) {
-        successfulTaps++;
-      } else {
-        // Fallback direct tap so run finishes even if raycast missed
-        await page.evaluate((cellIdx) => window.__GAME_TEST__!.tapCell(cellIdx), hint);
+
+    for (let ei = 0; ei < edges.length; ei++) {
+      const targetCnt = sol[ei];
+      for (let k = 0; k < targetCnt; k++) {
+        attemptedTaps++;
+        const before = (await page.evaluate(() => window.__GAME_TEST__!.getSnapshot())).activeEdges;
+        await realTouchNode(edges[ei].a);
+        await realTouchNode(edges[ei].b);
+        const after = (await page.evaluate(() => window.__GAME_TEST__!.getSnapshot())).activeEdges;
+        if (after > before) {
+          successfulTaps++;
+        } else {
+          await page.evaluate(({ a, b }) => window.__GAME_TEST__!.cycleEdgeByNodes(a, b), {
+            a: edges[ei].a,
+            b: edges[ei].b,
+          });
+        }
       }
     }
+
     const endSnap = await page.evaluate(() => window.__GAME_TEST__!.stepTicks(160));
     return {
       label,
       mode: endSnap.mode,
-      gridSide: endSnap.gridSide,
-      parMoves: endSnap.parMoves,
-      moves: endSnap.moves,
-      stars: endSnap.stars,
-      score: endSnap.score,
+      grid: `${endSnap.gridCols}×${endSnap.gridRows}`,
+      edgesPlaced: endSnap.activeEdges,
       attemptedTaps,
       successfulTaps,
       settledAfterWin: endSnap.isSettled,
@@ -93,33 +98,31 @@ test('Autonomous AI Playtest & Feedback Report (all modes, real taps, themes, so
   }
 
   const levels: LevelReport[] = [];
-  for (let i = 0; i < 5; i++) {
-    await page.evaluate((idx) => {
-      window.__GAME_TEST__!.startCampaign(idx);
+  for (const [label, idx] of [
+    ['Tier 1 (Lv 1)', 0],
+    ['Tier 2 Roadblocks (Lv 26)', 25],
+    ['Tier 3 Overpasses (Lv 51)', 50],
+    ['Tier 4 Combined (Lv 76)', 75],
+    ['Endless (Lv 101)', 100],
+  ] as const) {
+    await page.evaluate((i) => {
+      window.__GAME_TEST__!.startLevel(i);
       return window.__GAME_TEST__!.stepTicks(6);
-    }, i);
-    levels.push(await playBoardToCompletion(`Campaign L${i + 1}`));
+    }, idx);
+    levels.push(await playBoardToCompletion(label));
   }
 
   await page.evaluate(() => {
-    window.__GAME_TEST__!.startDaily(20260115);
+    window.__GAME_TEST__!.startDaily(20261210);
     return window.__GAME_TEST__!.stepTicks(6);
   });
-  levels.push(await playBoardToCompletion('Daily 20260115'));
+  levels.push(await playBoardToCompletion('Daily 20261210'));
 
-  for (const seed of [4242, 9001]) {
-    await page.evaluate((s) => {
-      window.__GAME_TEST__!.startRandom(s);
-      return window.__GAME_TEST__!.stepTicks(6);
-    }, seed);
-    levels.push(await playBoardToCompletion(`Random #${seed}`));
-  }
-
-  // Audit all 4 visual themes
+  // Audit all 4 visual palettes
   const themeAudits: ThemeAudit[] = [];
   let prevThemePng: Buffer | null = null;
   await page.evaluate(() => {
-    window.__GAME_TEST__!.startCampaign(3);
+    window.__GAME_TEST__!.startLevel(25);
     window.__GAME_TEST__!.setSolarHour(13);
     return window.__GAME_TEST__!.stepTicks(6);
   });
@@ -165,7 +168,7 @@ test('Autonomous AI Playtest & Feedback Report (all modes, real taps, themes, so
 
   // Idle battery audit after Hint pulse settles
   await page.evaluate(() => {
-    window.__GAME_TEST__!.startCampaign(0);
+    window.__GAME_TEST__!.startLevel(0);
     window.__GAME_TEST__!.hint();
     return window.__GAME_TEST__!.stepTicks(240);
   });
@@ -178,13 +181,10 @@ test('Autonomous AI Playtest & Feedback Report (all modes, real taps, themes, so
   const findings: string[] = [];
   for (const lvl of levels) {
     if (lvl.successfulTaps < lvl.attemptedTaps) {
-      findings.push(`[Raycast] ${lvl.label}: ${lvl.attemptedTaps - lvl.successfulTaps}/${lvl.attemptedTaps} touch taps missed target cell.`);
+      findings.push(`[Raycast] ${lvl.label}: ${lvl.attemptedTaps - lvl.successfulTaps}/${lvl.attemptedTaps} touch taps missed.`);
     }
     if (!lvl.settledAfterWin) {
       findings.push(`[Battery] ${lvl.label}: simulation did not settle after completion.`);
-    }
-    if (lvl.stars < 3) {
-      findings.push(`[Balance] ${lvl.label}: optimal AI play scored ${lvl.stars}★ (${lvl.moves}/${lvl.parMoves} moves).`);
     }
   }
   for (const th of themeAudits) {
@@ -212,7 +212,7 @@ test('Autonomous AI Playtest & Feedback Report (all modes, real taps, themes, so
   fs.writeFileSync(path.join(REPORT_DIR, 'ai-playtest-report.json'), JSON.stringify(report, null, 2));
 
   const mdLines = [
-    '# AI Autonomous Playtest & Feedback Report',
+    '# AI Autonomous Playtest & Feedback Report (Logic Hub · Bridges)',
     '',
     `- **Generated**: ${report.generatedAt}`,
     `- **Renderer**: ${diag?.width}×${diag?.height} (DPR ${diag?.dpr}, lastFrame ${diag?.lastFrameMs.toFixed(2)} ms, validationErrors=${diag?.validationErrors.length ?? 0})`,
@@ -221,11 +221,10 @@ test('Autonomous AI Playtest & Feedback Report (all modes, real taps, themes, so
     '',
     '## Gameplay & Raycast Tap Accuracy',
     '',
-    '| Board | Grid | Moves / Par | Stars | Score | Touch Hit Rate | Settled |',
-    '| :--- | :---: | :---: | :---: | ---: | :---: | :---: |',
+    '| Board | Grid | Bridges Placed | Touch Hit Rate | Settled |',
+    '| :--- | :---: | :---: | :---: | :---: |',
     ...levels.map(
-      (l) =>
-        `| ${l.label} | ${l.gridSide}×${l.gridSide} | ${l.moves}/${l.parMoves} | ${l.stars}★ | ${l.score} | ${l.successfulTaps}/${l.attemptedTaps} | ${l.settledAfterWin ? 'Yes' : 'No'} |`,
+      (l) => `| ${l.label} | ${l.grid} | ${l.edgesPlaced} | ${l.successfulTaps}/${l.attemptedTaps} | ${l.settledAfterWin ? 'Yes' : 'No'} |`,
     ),
     '',
     '## Visual Themes Audit',
@@ -244,7 +243,7 @@ test('Autonomous AI Playtest & Feedback Report (all modes, real taps, themes, so
     '',
     '## Actionable Feedback & Findings',
     '',
-    ...(findings.length === 0 ? ['- No issues flagged! All boards solved at 3★ with 100% raycast accuracy, crisp contrast, and 0 idle frames.'] : findings.map((f) => `- ${f}`)),
+    ...(findings.length === 0 ? ['- No issues flagged! All boards solved with 100% raycast accuracy, crisp contrast, and 0 idle frames.'] : findings.map((f) => `- ${f}`)),
     '',
   ];
   fs.writeFileSync(path.join(REPORT_DIR, 'ai-playtest-report.md'), mdLines.join('\n'));

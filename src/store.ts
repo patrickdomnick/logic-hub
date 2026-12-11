@@ -1,20 +1,33 @@
 import type { LanguagePref } from './i18n';
 
 export const STORE_VERSION = 1;
-const STORAGE_KEY = 'prism-pulse-store-v1';
+const STORAGE_KEY = 'logic-hub-store-v1';
 
-export interface LevelProgress {
-  bestScore: number;
-  bestStars: number;
-  bestMoves: number;
+export interface CompletionRecord {
+  solvedAt: number;
+  noHints: boolean;
 }
 
-export interface QueuedScore {
+export interface ActiveRunState {
+  mode: 'sequence' | 'daily';
+  levelIndex: number;
+  dateKey: string;
+  edgeCounts: number[];
+  hintCount: number;
+}
+
+export interface GameProgress {
+  highestUnlocked: number; // 0-based level index unlocked in sequence mode
+  levels: Record<number, CompletionRecord>;
+  dailies: Record<string, CompletionRecord>;
+  activeRun: ActiveRunState | null;
+}
+
+export interface QueuedCompletion {
+  gameId: string;
   boardKey: string;
-  score: number;
-  stars: number;
-  maxStreak: number;
-  cleanPct: number;
+  noHints: boolean;
+  completedAt: number;
   queuedAt: number;
 }
 
@@ -37,20 +50,31 @@ export interface SettingsState {
 
 export interface AppStore {
   version: number;
-  campaignCompleted: Record<number, LevelProgress>;
-  dailyCompleted: Record<string, LevelProgress>;
+  activeGameId: string;
+  games: Record<string, GameProgress>;
   settings: SettingsState;
   auth: AuthState;
-  outbox: QueuedScore[];
+  outbox: QueuedCompletion[];
 }
 
 export const AVATAR_COLORS = ['#38bdf8', '#f59e0b', '#ec4899', '#10b981', '#a855f7', '#fb7185'] as const;
 
+export function createDefaultGameProgress(): GameProgress {
+  return {
+    highestUnlocked: 0,
+    levels: {},
+    dailies: {},
+    activeRun: null,
+  };
+}
+
 export function createDefaultStore(): AppStore {
   return {
     version: STORE_VERSION,
-    campaignCompleted: {},
-    dailyCompleted: {},
+    activeGameId: 'bridges',
+    games: {
+      bridges: createDefaultGameProgress(),
+    },
     settings: {
       muted: false,
       hapticsEnabled: true,
@@ -70,16 +94,65 @@ export function createDefaultStore(): AppStore {
   };
 }
 
+function normalizeGameProgress(raw: unknown): GameProgress {
+  const base = createDefaultGameProgress();
+  if (!raw || typeof raw !== 'object') return base;
+  const obj = raw as Partial<GameProgress>;
+  if (typeof obj.highestUnlocked === 'number' && Number.isFinite(obj.highestUnlocked) && obj.highestUnlocked >= 0) {
+    base.highestUnlocked = Math.floor(obj.highestUnlocked);
+  }
+  if (obj.levels && typeof obj.levels === 'object') {
+    for (const [k, v] of Object.entries(obj.levels)) {
+      const idx = Number.parseInt(k, 10);
+      if (Number.isFinite(idx) && idx >= 0 && v && typeof v === 'object') {
+        base.levels[idx] = {
+          solvedAt: typeof v.solvedAt === 'number' ? v.solvedAt : Date.now(),
+          noHints: Boolean(v.noHints),
+        };
+        if (idx + 1 > base.highestUnlocked) {
+          base.highestUnlocked = idx + 1;
+        }
+      }
+    }
+  }
+  if (obj.dailies && typeof obj.dailies === 'object') {
+    for (const [k, v] of Object.entries(obj.dailies)) {
+      if (k && v && typeof v === 'object') {
+        base.dailies[k] = {
+          solvedAt: typeof v.solvedAt === 'number' ? v.solvedAt : Date.now(),
+          noHints: Boolean(v.noHints),
+        };
+      }
+    }
+  }
+  if (obj.activeRun && typeof obj.activeRun === 'object') {
+    const ar = obj.activeRun;
+    base.activeRun = {
+      mode: ar.mode === 'daily' ? 'daily' : 'sequence',
+      levelIndex: typeof ar.levelIndex === 'number' && ar.levelIndex >= 0 ? Math.floor(ar.levelIndex) : 0,
+      dateKey: typeof ar.dateKey === 'string' ? ar.dateKey : '',
+      edgeCounts: Array.isArray(ar.edgeCounts) ? ar.edgeCounts.map((n) => Math.max(0, Math.min(2, Math.trunc(Number(n) || 0)))) : [],
+      hintCount: typeof ar.hintCount === 'number' && ar.hintCount >= 0 ? Math.floor(ar.hintCount) : 0,
+    };
+  }
+  return base;
+}
+
 export function migrateStore(raw: unknown): AppStore {
   const base = createDefaultStore();
   if (!raw || typeof raw !== 'object') return base;
   const obj = raw as Partial<AppStore>;
 
-  if (obj.campaignCompleted && typeof obj.campaignCompleted === 'object') {
-    base.campaignCompleted = { ...obj.campaignCompleted };
+  if (typeof obj.activeGameId === 'string' && obj.activeGameId.trim()) {
+    base.activeGameId = obj.activeGameId.trim();
   }
-  if (obj.dailyCompleted && typeof obj.dailyCompleted === 'object') {
-    base.dailyCompleted = { ...obj.dailyCompleted };
+  if (obj.games && typeof obj.games === 'object') {
+    for (const [gameId, prog] of Object.entries(obj.games)) {
+      base.games[gameId] = normalizeGameProgress(prog);
+    }
+  }
+  if (!base.games[base.activeGameId]) {
+    base.games[base.activeGameId] = createDefaultGameProgress();
   }
   if (obj.settings && typeof obj.settings === 'object') {
     base.settings = { ...base.settings, ...obj.settings };
@@ -88,7 +161,7 @@ export function migrateStore(raw: unknown): AppStore {
     base.auth = { ...base.auth, ...obj.auth };
   }
   if (Array.isArray(obj.outbox)) {
-    base.outbox = obj.outbox.slice(-32);
+    base.outbox = obj.outbox.slice(-64);
   }
   base.version = STORE_VERSION;
   return base;
@@ -116,40 +189,93 @@ export function saveStore(store: AppStore, storage?: Pick<Storage, 'setItem'>): 
   }
 }
 
-function mergeMoves(prevMoves: number | undefined, nextMoves: number): number {
-  if (nextMoves <= 0) return prevMoves ?? 0;
-  return prevMoves && prevMoves > 0 ? Math.min(prevMoves, nextMoves) : nextMoves;
+export function getGameProgress(store: AppStore, gameId: string): GameProgress {
+  if (!store.games[gameId]) {
+    store.games[gameId] = createDefaultGameProgress();
+  }
+  return store.games[gameId];
 }
 
-export function recordCampaignResult(store: AppStore, levelIdx: number, score: number, stars: number, moves: number): void {
-  const prev = store.campaignCompleted[levelIdx];
-  store.campaignCompleted[levelIdx] = {
-    bestScore: Math.max(prev?.bestScore ?? 0, score),
-    bestStars: Math.max(prev?.bestStars ?? 0, stars),
-    bestMoves: mergeMoves(prev?.bestMoves, moves),
+export function recordLevelCompletion(
+  store: AppStore,
+  gameId: string,
+  levelIdx: number,
+  noHints: boolean,
+  solvedAt = Date.now(),
+): void {
+  if (levelIdx < 0) return;
+  const prog = getGameProgress(store, gameId);
+  const prev = prog.levels[levelIdx];
+  prog.levels[levelIdx] = {
+    solvedAt: prev ? Math.min(prev.solvedAt, solvedAt) : solvedAt,
+    noHints: Boolean(prev?.noHints || noHints),
+  };
+  if (levelIdx + 1 > prog.highestUnlocked) {
+    prog.highestUnlocked = levelIdx + 1;
+  }
+}
+
+export function recordDailyCompletion(
+  store: AppStore,
+  gameId: string,
+  dateKey: string,
+  noHints: boolean,
+  solvedAt = Date.now(),
+): void {
+  if (!dateKey) return;
+  const prog = getGameProgress(store, gameId);
+  const prev = prog.dailies[dateKey];
+  prog.dailies[dateKey] = {
+    solvedAt: prev ? Math.min(prev.solvedAt, solvedAt) : solvedAt,
+    noHints: Boolean(prev?.noHints || noHints),
   };
 }
 
-export function recordDailyResult(store: AppStore, dateKey: string, score: number, stars: number, moves: number): void {
-  const prev = store.dailyCompleted[dateKey];
-  store.dailyCompleted[dateKey] = {
-    bestScore: Math.max(prev?.bestScore ?? 0, score),
-    bestStars: Math.max(prev?.bestStars ?? 0, stars),
-    bestMoves: mergeMoves(prev?.bestMoves, moves),
-  };
+export function setActiveRun(store: AppStore, gameId: string, run: ActiveRunState | null): void {
+  const prog = getGameProgress(store, gameId);
+  prog.activeRun = run;
 }
 
-export function enqueueOutboxScore(store: AppStore, item: QueuedScore): void {
-  const existingIdx = store.outbox.findIndex((q) => q.boardKey === item.boardKey);
-  if (existingIdx >= 0) {
-    const prev = store.outbox[existingIdx];
-    if (item.score > prev.score) {
-      store.outbox[existingIdx] = item;
-    }
+export function enqueueOutboxCompletion(store: AppStore, item: QueuedCompletion): void {
+  const idx = store.outbox.findIndex((q) => q.gameId === item.gameId && q.boardKey === item.boardKey);
+  if (idx >= 0) {
+    const prev = store.outbox[idx];
+    store.outbox[idx] = {
+      ...prev,
+      noHints: Boolean(prev.noHints || item.noHints),
+      completedAt: Math.min(prev.completedAt, item.completedAt),
+      queuedAt: item.queuedAt,
+    };
     return;
   }
   store.outbox.push(item);
-  if (store.outbox.length > 32) {
-    store.outbox = store.outbox.slice(-32);
+  if (store.outbox.length > 64) {
+    store.outbox = store.outbox.slice(-64);
   }
+}
+
+export function countCleanLevels(prog: GameProgress): number {
+  let cnt = 0;
+  for (const rec of Object.values(prog.levels)) {
+    if (rec.noHints) cnt++;
+  }
+  return cnt;
+}
+
+export function highestCleanLevel(prog: GameProgress): number {
+  let maxLv = 0;
+  for (const [k, rec] of Object.entries(prog.levels)) {
+    if (!rec.noHints) continue;
+    const lv = Number.parseInt(k, 10) + 1;
+    if (lv > maxLv) maxLv = lv;
+  }
+  return maxLv;
+}
+
+export function countCleanDailies(prog: GameProgress): number {
+  let cnt = 0;
+  for (const rec of Object.values(prog.dailies)) {
+    if (rec.noHints) cnt++;
+  }
+  return cnt;
 }

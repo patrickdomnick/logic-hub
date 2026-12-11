@@ -6,20 +6,20 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <title>Prism Pulse — WebGPU Raytraced Starter</title>
+    <title>Logic Hub — Calm Raytraced Puzzles</title>
     <meta name="theme-color" content="#141c30" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Prism Pulse" />
+    <meta name="apple-mobile-web-app-title" content="Logic Hub" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
-    <link rel="preload" href="./game.wasm" as="fetch" crossorigin="anonymous" />
+    <link rel="preload" href="./games/bridges.wasm" as="fetch" crossorigin="anonymous" />
   </head>
   <body>
     <main id="app-shell" data-haptics="on">
       <div id="board-stage">
-        <canvas id="game-canvas" aria-label="Prism Pulse raytraced game board"></canvas>
+        <canvas id="game-canvas" aria-label="Logic Hub raytraced game board"></canvas>
         <label
           id="board-haptic-overlay"
           for="ios-haptic-switch"
@@ -30,7 +30,7 @@
       </div>
       <div id="fx-layer" aria-hidden="true"></div>
 
-      <!-- Native iOS Safari 26+ Taptic Engine switch (positioned inside viewport at low opacity) -->
+      <!-- Native iOS Safari 26+ Taptic Engine switch -->
       <input type="checkbox" switch id="ios-haptic-switch" class="ios-haptic-switch" tabindex="-1" aria-hidden="true" />
 
       <!-- In-App Atomic PWA Update Pill -->
@@ -43,47 +43,40 @@
       </div>
 
       <!-- Top Safe-Area HUD -->
-      <header id="hud-bar" class="hud-bar" hidden>
-        <button id="btn-hud-menu" type="button" class="pill-btn" data-i18n="common.menu">Menu</button>
+      <header id="hud-bar" class="hud-bar">
+        <button id="btn-hud-menu" type="button" class="pill-btn" data-i18n="common.hub">Hub</button>
         <div class="hud-center">
-          <span id="hud-mode" class="hud-pill">Level 1</span>
-          <span id="hud-moves" class="hud-pill">Moves 0/2</span>
-          <span id="hud-lit" class="hud-pill">0/9 Lit</span>
+          <button id="hud-mode" type="button" class="hud-pill hud-pill-btn">Level 1</button>
+          <span id="hud-progress" class="hud-pill">0/4 Done</span>
+          <span id="hud-hinted" class="hud-pill hud-pill-warn" hidden data-i18n="hud.hintedPill">Hinted</span>
         </div>
-        <div class="hud-score-wrap">
-          <span id="hud-score" class="hud-score">0</span>
-          <span id="hud-streak" class="hud-streak" hidden>×2</span>
-        </div>
+        <button id="btn-hud-ranks" type="button" class="pill-btn" data-i18n="common.ranks">Ranks</button>
       </header>
 
+      <!-- Transient Guardrail / Hint Banner -->
+      <div id="hud-alert" class="hud-alert" hidden></div>
+
       <!-- Bottom Safe-Area Action Bar -->
-      <footer id="hud-actions" class="hud-actions" hidden>
+      <footer id="hud-actions" class="hud-actions">
         <button id="btn-hud-undo" type="button" class="pill-btn" data-i18n="common.undo">Undo</button>
+        <button id="btn-hud-reset" type="button" class="pill-btn" data-i18n="common.reset">Reset</button>
         <button id="btn-hud-hint" type="button" class="pill-btn" data-i18n="common.hint">Hint</button>
-        <button id="btn-hud-ranks" type="button" class="pill-btn" data-i18n="common.ranks">Ranks</button>
+        <button id="btn-hud-levels" type="button" class="pill-btn" data-i18n="common.levels">Levels</button>
       </footer>
 
-      <!-- Start Menu Sheet -->
-      <section id="sheet-menu" class="sheet-backdrop">
+      <!-- Logic Hub Library Overlay -->
+      <section id="sheet-menu" class="sheet-backdrop" hidden>
         <div class="sheet-card">
-          <p class="eyebrow" data-i18n="app.eyebrow">WEBGPU RAYTRACED STARTER</p>
-          <h1 data-i18n="app.title">Prism Pulse</h1>
-          <p class="sheet-muted" data-i18n="app.subtitle">Align every crystal prism to ignite the board.</p>
-
-          <div class="menu-stack">
-            <button id="btn-play-campaign" type="button" class="menu-card-btn primary">
-              <strong data-i18n="menu.campaignTitle">Starter Campaign</strong>
-              <span id="menu-campaign-sub">Level 1 of 5 · 3×3</span>
-            </button>
-            <button id="btn-play-daily" type="button" class="menu-card-btn">
-              <strong data-i18n="menu.dailyTitle">Daily Resonance</strong>
-              <span id="menu-daily-sub">Today</span>
-            </button>
-            <button id="btn-play-random" type="button" class="menu-card-btn">
-              <strong data-i18n="menu.randomTitle">Endless Random</strong>
-              <span data-i18n="menu.randomSub">Guaranteed solvable 4×4 boards</span>
-            </button>
+          <div class="sheet-header">
+            <div>
+              <p class="eyebrow" data-i18n="app.eyebrow">CHILL RAYTRACED PUZZLES</p>
+              <h1 data-i18n="app.title">Logic Hub</h1>
+            </div>
+            <button id="btn-close-menu" type="button" class="pill-btn" data-i18n="common.resume">Resume</button>
           </div>
+          <p class="sheet-muted" data-i18n="app.subtitle">Calm, zero-pressure deduction. Same seeded sequence for every player.</p>
+
+          <div id="hub-games-list" class="menu-stack"></div>
 
           <div id="menu-install-card" class="install-card" hidden>
             <p id="menu-install-hint" class="sheet-muted"></p>
@@ -91,25 +84,48 @@
           </div>
 
           <div class="menu-footer">
-            <button id="btn-open-settings" type="button" class="pill-btn" data-i18n="common.settings">Settings</button>
-            <button id="btn-open-profile" type="button" class="pill-btn" data-i18n="common.profile">Profile</button>
             <button id="btn-open-ranks" type="button" class="pill-btn" data-i18n="common.ranks">Ranks</button>
+            <button id="btn-open-settings" type="button" class="pill-btn" data-i18n="common.settings">Settings</button>
+            <button id="btn-open-profile" type="button" class="pill-btn" data-i18n="common.profile">Sync</button>
             <button id="btn-open-feedback" type="button" class="pill-btn" data-i18n="common.feedback">Feedback</button>
           </div>
         </div>
       </section>
 
-      <!-- Complete Sheet -->
+      <!-- Level Select Sheet -->
+      <section id="sheet-levels" class="sheet-backdrop" hidden>
+        <div class="sheet-card">
+          <div class="sheet-header">
+            <h2 id="levels-sheet-title" data-i18n="levels.title">Levels</h2>
+            <button id="btn-close-levels" type="button" class="pill-btn" data-i18n="common.close">Close</button>
+          </div>
+          <p class="sheet-muted" data-i18n="levels.legend">✓ Clean (Leaderboard) · • Hint Used (Unlocked Next)</p>
+          <div id="levels-grid-container" class="levels-container"></div>
+        </div>
+      </section>
+
+      <!-- Rules Sheet -->
+      <section id="sheet-rules" class="sheet-backdrop" hidden>
+        <div class="sheet-card">
+          <div class="sheet-header">
+            <h2 id="rules-sheet-title" data-i18n="rules.title">How to Play</h2>
+            <button id="btn-close-rules" type="button" class="pill-btn" data-i18n="common.close">Close</button>
+          </div>
+          <ul id="rules-list" class="rules-list"></ul>
+        </div>
+      </section>
+
+      <!-- Chill Complete Sheet -->
       <section id="sheet-complete" class="sheet-backdrop" hidden>
         <div class="sheet-card compact">
-          <div id="complete-stars" class="complete-stars">★★★</div>
-          <h2 data-i18n="complete.title">Resonance Complete</h2>
-          <p id="complete-score" class="complete-score">0 pts</p>
-          <p id="complete-stats" class="sheet-muted"></p>
+          <div id="complete-badge" class="complete-badge">✓ CLEAN SOLVE</div>
+          <h2 id="complete-title" data-i18n="complete.title">Board Complete</h2>
+          <p id="complete-note" class="sheet-muted"></p>
           <div class="sheet-actions">
             <button id="btn-next-level" type="button" class="btn-accent" data-i18n="common.next">Next Level</button>
             <button id="btn-replay-level" type="button" class="pill-btn" data-i18n="common.replay">Replay</button>
-            <button id="btn-complete-menu" type="button" class="pill-btn" data-i18n="common.menu">Menu</button>
+            <button id="btn-complete-ranks" type="button" class="pill-btn" data-i18n="common.ranks">Ranks</button>
+            <button id="btn-complete-menu" type="button" class="pill-btn" data-i18n="common.hub">Hub</button>
           </div>
         </div>
       </section>
@@ -123,7 +139,7 @@
           </div>
           <div class="settings-list">
             <div class="setting-row">
-              <span data-i18n="settings.theme">Visual Theme</span>
+              <span data-i18n="settings.theme">Material Palette</span>
               <button id="btn-toggle-theme" type="button" class="pill-btn"><span id="val-theme">Jewel Atelier</span></button>
             </div>
             <div class="setting-row">
@@ -157,11 +173,11 @@
         </div>
       </section>
 
-      <!-- Profile / Cross-Device Sync Sheet -->
+      <!-- Cross-Device Sync Sheet -->
       <section id="sheet-profile" class="sheet-backdrop" hidden>
         <div class="sheet-card">
           <div class="sheet-header">
-            <h2 data-i18n="profile.title">Player &amp; Cross-Device Sync</h2>
+            <h2 data-i18n="profile.title">Cross-Device Sync</h2>
             <button id="btn-close-profile" type="button" class="pill-btn" data-i18n="common.close">Close</button>
           </div>
           <label class="field-label">
@@ -177,19 +193,24 @@
             <code id="sync-code-display" class="sync-code"></code>
           </div>
           <div class="sync-row">
-            <input id="input-sync-code" type="text" placeholder="PP-XXXX-XX" data-i18n-placeholder="profile.redeemPlaceholder" maxlength="12" class="text-input" />
+            <input id="input-sync-code" type="text" placeholder="LH-XXXX-XX" data-i18n-placeholder="profile.redeemPlaceholder" maxlength="12" class="text-input" />
             <button id="btn-redeem-sync" type="button" class="pill-btn" data-i18n="profile.redeemCta">Link Device</button>
           </div>
         </div>
       </section>
 
-      <!-- Leaderboard Sheet -->
+      <!-- Hint-Free Leaderboards Sheet (Levels Progress & Daily Completed) -->
       <section id="sheet-leaderboard" class="sheet-backdrop" hidden>
         <div class="sheet-card">
           <div class="sheet-header">
-            <h2 data-i18n="leaderboard.title">Leaderboard</h2>
+            <h2 id="leaderboard-title" data-i18n="leaderboard.title">Leaderboards</h2>
             <button id="btn-close-leaderboard" type="button" class="pill-btn" data-i18n="common.close">Close</button>
           </div>
+          <div class="tab-row">
+            <button id="btn-lb-tab-progress" type="button" class="tab-btn is-active" data-i18n="leaderboard.tabProgress">Levels Progress</button>
+            <button id="btn-lb-tab-daily" type="button" class="tab-btn" data-i18n="leaderboard.tabDaily">Daily Completed</button>
+          </div>
+          <p class="sheet-muted" data-i18n="leaderboard.noteHintFree">Only levels completed with zero hints count toward leaderboard ranks.</p>
           <div id="leaderboard-rows" class="leaderboard-rows"></div>
         </div>
       </section>

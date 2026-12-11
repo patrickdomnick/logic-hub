@@ -1,4 +1,4 @@
-const CACHE_NAME = 'prism-pulse-v0.1.0'; // x-release-please-version
+const CACHE_NAME = 'logic-hub-v0.1.0'; // x-release-please-version
 const CORE_PRECACHE_URLS = [
   './',
   './index.html',
@@ -7,7 +7,7 @@ const CORE_PRECACHE_URLS = [
   './icon.svg',
   './apple-touch-icon.png',
   './icon-512.png',
-  './game.wasm',
+  './games/bridges.wasm',
 ];
 
 async function precacheAtomicBundle() {
@@ -114,7 +114,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (url.pathname.includes('/assets/')) {
+  if (url.pathname.includes('/assets/') || /\/games\/[^/]+\.wasm$/.test(url.pathname)) {
     event.respondWith(
       caches.open(CACHE_NAME).then(async (cache) => {
         const cached = await cache.match(event.request);

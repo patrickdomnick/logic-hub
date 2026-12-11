@@ -1,8 +1,8 @@
 import { reportClientError } from '../errorReporter';
-import raytraceShaderCode from './raytrace.wgsl?raw';
 
 export interface RendererDiagnostics {
   backend: 'webgpu';
+  activeGameId: string;
   width: number;
   height: number;
   dpr: number;
@@ -13,18 +13,27 @@ export interface RendererDiagnostics {
   validationErrors: string[];
 }
 
+interface CachedGamePipeline {
+  pipeline: GPURenderPipeline;
+  shaderCode: string;
+  sceneByteLength: number;
+}
+
 export class WebGPURaytracer {
   private readonly canvas: HTMLCanvasElement;
   private readonly context: GPUCanvasContext;
   private readonly format: GPUTextureFormat;
-  private readonly sceneByteLength: number;
   private readonly isSoftwareAdapter: boolean;
 
   private device!: GPUDevice;
-  private pipeline!: GPURenderPipeline;
   private renderUniformBuffer!: GPUBuffer;
   private sceneStorageBuffer!: GPUBuffer;
   private bindGroup!: GPUBindGroup;
+  private activePipeline!: GPURenderPipeline;
+  private activeGameId = '';
+  private activeShaderCode = '';
+  private sceneByteLength: number;
+  private readonly pipelineCache = new Map<string, CachedGamePipeline>();
 
   private readonly renderUniformData = new Float32Array(4);
   private readonly validationErrors: string[] = [];
@@ -48,12 +57,16 @@ export class WebGPURaytracer {
     context: GPUCanvasContext,
     device: GPUDevice,
     format: GPUTextureFormat,
+    gameId: string,
+    shaderCode: string,
     sceneByteLength: number,
     isSoftwareAdapter: boolean,
   ) {
     this.canvas = canvas;
     this.context = context;
     this.format = format;
+    this.activeGameId = gameId;
+    this.activeShaderCode = shaderCode;
     this.sceneByteLength = sceneByteLength;
     this.isSoftwareAdapter = isSoftwareAdapter;
     this.device = device;
@@ -63,40 +76,13 @@ export class WebGPURaytracer {
     this.onDeviceRecovered = callback;
   }
 
-  private async initDeviceResources(device: GPUDevice): Promise<void> {
-    this.device = device;
-
-    this.device.addEventListener('uncapturederror', (event) => {
-      this.validationErrors.push(event.error.message);
-      reportClientError('gpu-validation', event.error.message);
-    });
-
-    this.device.lost.then((info) => {
-      if (info.reason === 'destroyed') return;
-      reportClientError('gpu-device-lost', `Device lost (${info.reason ?? 'unknown'}): ${info.message}`);
-      this.deviceLost = true;
-      void this.recoverLostDevice();
-    });
-
+  private async buildPipeline(gameId: string, shaderCode: string, sceneByteLength: number): Promise<GPURenderPipeline> {
     const shaderModule = this.device.createShaderModule({
-      label: 'prism-pulse-raytrace-wgsl',
-      code: raytraceShaderCode,
+      label: `logic-hub-${gameId}-wgsl`,
+      code: shaderCode,
     });
-
-    this.renderUniformBuffer = this.device.createBuffer({
-      label: 'render-uniforms',
-      size: 16,
-      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-    });
-
-    this.sceneStorageBuffer = this.device.createBuffer({
-      label: 'scene-storage',
-      size: Math.max(256, this.sceneByteLength),
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-    });
-
-    this.pipeline = await this.device.createRenderPipelineAsync({
-      label: 'prism-pulse-raytrace-pipeline',
+    const pipeline = await this.device.createRenderPipelineAsync({
+      label: `logic-hub-${gameId}-pipeline`,
       layout: 'auto',
       vertex: {
         module: shaderModule,
@@ -111,15 +97,51 @@ export class WebGPURaytracer {
         topology: 'triangle-list',
       },
     });
+    this.pipelineCache.set(gameId, { pipeline, shaderCode, sceneByteLength });
+    return pipeline;
+  }
 
+  private rebuildBuffersAndBindGroup(): void {
+    this.sceneStorageBuffer?.destroy();
+    this.sceneStorageBuffer = this.device.createBuffer({
+      label: 'scene-storage',
+      size: Math.max(256, this.sceneByteLength),
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    });
     this.bindGroup = this.device.createBindGroup({
-      label: 'prism-pulse-bind-group',
-      layout: this.pipeline.getBindGroupLayout(0),
+      label: `logic-hub-${this.activeGameId}-bind-group`,
+      layout: this.activePipeline.getBindGroupLayout(0),
       entries: [
         { binding: 0, resource: { buffer: this.renderUniformBuffer } },
         { binding: 1, resource: { buffer: this.sceneStorageBuffer } },
       ],
     });
+  }
+
+  private async initDeviceResources(device: GPUDevice): Promise<void> {
+    this.device = device;
+    this.pipelineCache.clear();
+
+    this.device.addEventListener('uncapturederror', (event) => {
+      this.validationErrors.push(event.error.message);
+      reportClientError('gpu-validation', event.error.message);
+    });
+
+    this.device.lost.then((info) => {
+      if (info.reason === 'destroyed') return;
+      reportClientError('gpu-device-lost', `Device lost (${info.reason ?? 'unknown'}): ${info.message}`);
+      this.deviceLost = true;
+      void this.recoverLostDevice();
+    });
+
+    this.renderUniformBuffer = this.device.createBuffer({
+      label: 'render-uniforms',
+      size: 16,
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    });
+
+    this.activePipeline = await this.buildPipeline(this.activeGameId, this.activeShaderCode, this.sceneByteLength);
+    this.rebuildBuffersAndBindGroup();
 
     this.context.configure({
       device: this.device,
@@ -127,6 +149,35 @@ export class WebGPURaytracer {
       alphaMode: 'opaque',
     });
     this.deviceLost = false;
+  }
+
+  async setGameShader(gameId: string, shaderCode: string, sceneByteLength: number): Promise<void> {
+    const needNewBuf = sceneByteLength !== this.sceneByteLength;
+    this.activeGameId = gameId;
+    this.activeShaderCode = shaderCode;
+    this.sceneByteLength = sceneByteLength;
+
+    if (this.deviceLost) return;
+
+    const cached = this.pipelineCache.get(gameId);
+    if (cached && cached.shaderCode === shaderCode) {
+      this.activePipeline = cached.pipeline;
+    } else {
+      this.activePipeline = await this.buildPipeline(gameId, shaderCode, sceneByteLength);
+    }
+
+    if (needNewBuf) {
+      this.rebuildBuffersAndBindGroup();
+    } else {
+      this.bindGroup = this.device.createBindGroup({
+        label: `logic-hub-${gameId}-bind-group`,
+        layout: this.activePipeline.getBindGroupLayout(0),
+        entries: [
+          { binding: 0, resource: { buffer: this.renderUniformBuffer } },
+          { binding: 1, resource: { buffer: this.sceneStorageBuffer } },
+        ],
+      });
+    }
   }
 
   private async recoverLostDevice(): Promise<void> {
@@ -140,7 +191,7 @@ export class WebGPURaytracer {
       if (!adapter) return;
       const nextDevice = await adapter.requestDevice();
       await this.initDeviceResources(nextDevice);
-      this.resize();
+      this.resize(this.maxDprCap);
       this.onDeviceRecovered?.();
     } catch {
       // Retry on next foreground resume or render attempt
@@ -149,7 +200,12 @@ export class WebGPURaytracer {
     }
   }
 
-  static async create(canvas: HTMLCanvasElement, sceneByteLength: number): Promise<WebGPURaytracer> {
+  static async create(
+    canvas: HTMLCanvasElement,
+    gameId: string,
+    shaderCode: string,
+    sceneByteLength: number,
+  ): Promise<WebGPURaytracer> {
     if (!('gpu' in navigator) || !navigator.gpu) {
       throw new Error('navigator.gpu is unavailable in this browser context.');
     }
@@ -176,7 +232,16 @@ export class WebGPURaytracer {
     }
 
     const format = navigator.gpu.getPreferredCanvasFormat();
-    const instance = new WebGPURaytracer(canvas, context, device, format, sceneByteLength, isSoftware);
+    const instance = new WebGPURaytracer(
+      canvas,
+      context,
+      device,
+      format,
+      gameId,
+      shaderCode,
+      sceneByteLength,
+      isSoftware,
+    );
     await instance.initDeviceResources(device);
     instance.resize();
     return instance;
@@ -229,7 +294,7 @@ export class WebGPURaytracer {
       sceneView.byteLength,
     );
 
-    const encoder = this.device.createCommandEncoder({ label: 'prism-pulse-encoder' });
+    const encoder = this.device.createCommandEncoder({ label: `logic-hub-${this.activeGameId}-encoder` });
     const textureView = this.context.getCurrentTexture().createView();
 
     const pass = encoder.beginRenderPass({
@@ -243,7 +308,7 @@ export class WebGPURaytracer {
       ],
     });
 
-    pass.setPipeline(this.pipeline);
+    pass.setPipeline(this.activePipeline);
     pass.setBindGroup(0, this.bindGroup);
     pass.draw(3, 1, 0, 0);
     pass.end();
@@ -275,6 +340,7 @@ export class WebGPURaytracer {
   getDiagnostics(): RendererDiagnostics {
     return {
       backend: 'webgpu',
+      activeGameId: this.activeGameId,
       width: this.width,
       height: this.height,
       dpr: this.dpr,

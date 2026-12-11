@@ -2,30 +2,33 @@ import type { LiveConfig } from './config';
 import { generateRequestId } from './errorReporter.ts';
 import {
   type AppStore,
-  enqueueOutboxScore,
-  recordCampaignResult,
-  recordDailyResult,
+  countCleanDailies,
+  countCleanLevels,
+  enqueueOutboxCompletion,
+  getGameProgress,
+  highestCleanLevel,
+  recordDailyCompletion,
+  recordLevelCompletion,
   saveStore,
 } from './store.ts';
+
+export type LeaderboardKind = 'progress' | 'daily';
 
 export interface LeaderboardEntry {
   rank: number;
   userId: string;
   displayName: string;
   avatarColor: string;
-  score: number;
-  stars: number;
-  maxStreak: number;
-  cleanPct: number;
+  count: number;    // hint-free levels or dailies solved
+  maxLevel: number; // highest hint-free level reached (1-based; 0 for daily)
   isYou: boolean;
 }
 
-export interface SubmitScoreInput {
-  boardKey: string;
-  score: number;
-  stars: number;
-  maxStreak: number;
-  cleanPct: number;
+export interface SubmitCompletionInput {
+  gameId: string;
+  boardKey: string; // 'level:<idx>' or 'daily:<YYYYMMDD>'
+  noHints: boolean;
+  completedAt: number;
 }
 
 export interface BackendClient {
@@ -35,9 +38,9 @@ export interface BackendClient {
   createSyncCode(store: AppStore): Promise<{ code: string; expiresAt: number } | null>;
   redeemSyncCode(store: AppStore, code: string): Promise<boolean>;
   syncProgress(store: AppStore): Promise<boolean>;
-  submitScore(store: AppStore, input: SubmitScoreInput): Promise<void>;
+  submitCompletion(store: AppStore, input: SubmitCompletionInput): Promise<void>;
   flushOutbox(store: AppStore): Promise<number>;
-  fetchLeaderboard(store: AppStore, boardKey: string): Promise<LeaderboardEntry[]>;
+  fetchLeaderboard(store: AppStore, gameId: string, kind: LeaderboardKind): Promise<LeaderboardEntry[]>;
   submitFeedback(store: AppStore, category: 'bug' | 'idea' | 'feedback', message: string, diagnostics: Record<string, unknown>): Promise<boolean>;
   resetCircuit(): void;
 }
@@ -188,67 +191,67 @@ export function createBackendClient(config: LiveConfig, clientOpts: BackendClien
 
     async syncProgress(store: AppStore): Promise<boolean> {
       if (!isCloud || !store.auth.token) return false;
-      const localScores: SubmitScoreInput[] = [];
-      for (const [lvl, prog] of Object.entries(store.campaignCompleted)) {
-        localScores.push({
-          boardKey: `curated:${lvl}`,
-          score: prog.bestScore,
-          stars: prog.bestStars,
-          maxStreak: 0,
-          cleanPct: 100,
-        });
-      }
-      for (const [dateKey, prog] of Object.entries(store.dailyCompleted)) {
-        localScores.push({
-          boardKey: `daily:${dateKey}`,
-          score: prog.bestScore,
-          stars: prog.bestStars,
-          maxStreak: 0,
-          cleanPct: 100,
-        });
+      const localCompletions: SubmitCompletionInput[] = [];
+      for (const [gameId, prog] of Object.entries(store.games)) {
+        for (const [lvl, rec] of Object.entries(prog.levels)) {
+          localCompletions.push({
+            gameId,
+            boardKey: `level:${lvl}`,
+            noHints: rec.noHints,
+            completedAt: rec.solvedAt,
+          });
+        }
+        for (const [dateKey, rec] of Object.entries(prog.dailies)) {
+          localCompletions.push({
+            gameId,
+            boardKey: `daily:${dateKey}`,
+            noHints: rec.noHints,
+            completedAt: rec.solvedAt,
+          });
+        }
       }
 
       const res = await apiFetch<{
         profile?: { displayName?: string; avatarColor?: string };
-        scores?: SubmitScoreInput[];
+        completions?: SubmitCompletionInput[];
       }>('/api/me/sync', {
         method: 'POST',
         token: store.auth.token,
-        body: { scores: localScores },
+        body: { completions: localCompletions },
       });
       if (!res.ok || !res.data) return false;
 
       if (res.data.profile?.displayName) store.auth.displayName = res.data.profile.displayName;
       if (res.data.profile?.avatarColor) store.auth.avatarColor = res.data.profile.avatarColor;
-      for (const s of res.data.scores ?? []) {
-        if (s.boardKey.startsWith('curated:')) {
-          const idx = Number.parseInt(s.boardKey.slice('curated:'.length), 10);
-          if (Number.isFinite(idx)) recordCampaignResult(store, idx, s.score, s.stars, 0);
-        } else if (s.boardKey.startsWith('daily:')) {
-          const dateKey = s.boardKey.slice('daily:'.length);
-          recordDailyResult(store, dateKey, s.score, s.stars, 0);
+      for (const c of res.data.completions ?? []) {
+        if (c.boardKey.startsWith('level:')) {
+          const idx = Number.parseInt(c.boardKey.slice('level:'.length), 10);
+          if (Number.isFinite(idx)) recordLevelCompletion(store, c.gameId, idx, c.noHints, c.completedAt);
+        } else if (c.boardKey.startsWith('daily:')) {
+          const dateKey = c.boardKey.slice('daily:'.length);
+          recordDailyCompletion(store, c.gameId, dateKey, c.noHints, c.completedAt);
         }
       }
       saveStore(store);
       return true;
     },
 
-    async submitScore(store: AppStore, input: SubmitScoreInput): Promise<void> {
+    async submitCompletion(store: AppStore, input: SubmitCompletionInput): Promise<void> {
       if (!isCloud) return;
       const okAuth = await this.ensureAuthenticated(store);
       if (!okAuth) {
-        enqueueOutboxScore(store, { ...input, queuedAt: Date.now() });
+        enqueueOutboxCompletion(store, { ...input, queuedAt: Date.now() });
         saveStore(store);
         return;
       }
 
-      const res = await apiFetch('/api/scores', {
+      const res = await apiFetch('/api/completions', {
         method: 'POST',
         token: store.auth.token,
         body: input,
       });
       if (!res.ok && (res.status === 0 || res.status === 426 || res.status >= 500)) {
-        enqueueOutboxScore(store, { ...input, queuedAt: Date.now() });
+        enqueueOutboxCompletion(store, { ...input, queuedAt: Date.now() });
         saveStore(store);
       }
     },
@@ -261,15 +264,14 @@ export function createBackendClient(config: LiveConfig, clientOpts: BackendClien
       const remaining = [];
       let flushed = 0;
       for (const item of store.outbox) {
-        const res = await apiFetch('/api/scores', {
+        const res = await apiFetch('/api/completions', {
           method: 'POST',
           token: store.auth.token,
           body: {
+            gameId: item.gameId,
             boardKey: item.boardKey,
-            score: item.score,
-            stars: item.stars,
-            maxStreak: item.maxStreak,
-            cleanPct: item.cleanPct,
+            noHints: item.noHints,
+            completedAt: item.completedAt,
           },
         });
         if (res.ok || (res.status >= 400 && res.status < 500 && res.status !== 426)) {
@@ -283,39 +285,33 @@ export function createBackendClient(config: LiveConfig, clientOpts: BackendClien
       return flushed;
     },
 
-    async fetchLeaderboard(store: AppStore, boardKey: string): Promise<LeaderboardEntry[]> {
+    async fetchLeaderboard(store: AppStore, gameId: string, kind: LeaderboardKind): Promise<LeaderboardEntry[]> {
       if (!isCloud) {
-        // Local offline/mock preview using the player's own local bests
+        const prog = getGameProgress(store, gameId);
         const rows: LeaderboardEntry[] = [];
-        if (boardKey.startsWith('curated:')) {
-          const idx = Number.parseInt(boardKey.slice('curated:'.length), 10);
-          const local = store.campaignCompleted[idx];
-          if (local) {
+        if (kind === 'progress') {
+          const cleanCnt = countCleanLevels(prog);
+          if (cleanCnt > 0) {
             rows.push({
               rank: 1,
               userId: 'local-you',
               displayName: store.auth.displayName,
               avatarColor: store.auth.avatarColor,
-              score: local.bestScore,
-              stars: local.bestStars,
-              maxStreak: 0,
-              cleanPct: 100,
+              count: cleanCnt,
+              maxLevel: highestCleanLevel(prog),
               isYou: true,
             });
           }
-        } else if (boardKey.startsWith('daily:')) {
-          const key = boardKey.slice('daily:'.length);
-          const local = store.dailyCompleted[key];
-          if (local) {
+        } else {
+          const dailyCnt = countCleanDailies(prog);
+          if (dailyCnt > 0) {
             rows.push({
               rank: 1,
               userId: 'local-you',
               displayName: store.auth.displayName,
               avatarColor: store.auth.avatarColor,
-              score: local.bestScore,
-              stars: local.bestStars,
-              maxStreak: 0,
-              cleanPct: 100,
+              count: dailyCnt,
+              maxLevel: 0,
               isYou: true,
             });
           }
@@ -323,8 +319,8 @@ export function createBackendClient(config: LiveConfig, clientOpts: BackendClien
         return rows;
       }
 
-      const res = await apiFetch<{ entries?: LeaderboardEntry[] }>(
-        `/api/leaderboard?board=${encodeURIComponent(boardKey)}`,
+      const res = await apiFetch<{ entries?: Omit<LeaderboardEntry, 'isYou'>[] }>(
+        `/api/leaderboard?game=${encodeURIComponent(gameId)}&kind=${encodeURIComponent(kind)}`,
         { token: store.auth.token || undefined },
       );
       if (!res.ok || !Array.isArray(res.data?.entries)) return [];

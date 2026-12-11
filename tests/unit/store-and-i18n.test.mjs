@@ -3,54 +3,86 @@ import { test } from 'node:test';
 import { dateKeyToNumber, formatDateKey } from '../../src/clock.ts';
 import { setLanguagePref, t } from '../../src/i18n.ts';
 import {
+  countCleanDailies,
+  countCleanLevels,
   createDefaultStore,
-  enqueueOutboxScore,
+  enqueueOutboxCompletion,
+  getGameProgress,
+  highestCleanLevel,
   migrateStore,
-  recordCampaignResult,
-  recordDailyResult,
+  recordDailyCompletion,
+  recordLevelCompletion,
+  setActiveRun,
 } from '../../src/store.ts';
 
-test('store defaults, migration, progression, and outbox deduplication', () => {
+test('multi-game store defaults, monotonic hint-free completions, activeRun, and outbox deduplication', () => {
   const def = createDefaultStore();
   assert.equal(def.version, 1);
+  assert.equal(def.activeGameId, 'bridges');
   assert.equal(def.settings.solarAuto, true);
 
   const migrated = migrateStore({ settings: { muted: true } });
   assert.equal(migrated.settings.muted, true);
   assert.equal(migrated.settings.hapticsEnabled, true);
+  assert.equal(migrated.activeGameId, 'bridges');
 
-  recordCampaignResult(migrated, 0, 1200, 3, 2);
-  recordCampaignResult(migrated, 0, 900, 2, 4);
-  assert.equal(migrated.campaignCompleted[0].bestScore, 1200);
-  assert.equal(migrated.campaignCompleted[0].bestStars, 3);
-  assert.equal(migrated.campaignCompleted[0].bestMoves, 2);
+  // Level 0 solved with hint: unlocks level 1, does NOT count as clean
+  recordLevelCompletion(migrated, 'bridges', 0, false, 1000);
+  const prog = getGameProgress(migrated, 'bridges');
+  assert.equal(prog.highestUnlocked, 1);
+  assert.equal(prog.levels[0].noHints, false);
+  assert.equal(countCleanLevels(prog), 0);
+  assert.equal(highestCleanLevel(prog), 0);
 
-  recordDailyResult(migrated, '20260115', 1500, 3, 4);
-  assert.equal(migrated.dailyCompleted['20260115'].bestScore, 1500);
+  // Level 0 replayed cleanly: upgrades monotonically to noHints = true
+  recordLevelCompletion(migrated, 'bridges', 0, true, 2000);
+  assert.equal(prog.levels[0].noHints, true);
+  assert.equal(countCleanLevels(prog), 1);
+  assert.equal(highestCleanLevel(prog), 1);
 
-  enqueueOutboxScore(migrated, {
-    boardKey: 'curated:0',
-    score: 1000,
-    stars: 2,
-    maxStreak: 2,
-    cleanPct: 80,
+  // Re-playing cleanly->hinted never downgrades noHints
+  recordLevelCompletion(migrated, 'bridges', 0, false, 3000);
+  assert.equal(prog.levels[0].noHints, true);
+
+  // Daily completions track clean vs hinted separately
+  recordDailyCompletion(migrated, 'bridges', '20261209', false, 1000);
+  recordDailyCompletion(migrated, 'bridges', '20261210', true, 1500);
+  assert.equal(countCleanDailies(prog), 1);
+
+  // Active run persistence
+  setActiveRun(migrated, 'bridges', {
+    mode: 'sequence',
+    levelIndex: 1,
+    dateKey: '20261210',
+    edgeCounts: [1, 0, 2],
+    hintCount: 1,
+  });
+  const roundtrip = migrateStore(JSON.parse(JSON.stringify(migrated)));
+  assert.deepEqual(getGameProgress(roundtrip, 'bridges').activeRun?.edgeCounts, [1, 0, 2]);
+  assert.equal(getGameProgress(roundtrip, 'bridges').activeRun?.hintCount, 1);
+
+  // Outbox deduplicates by (gameId, boardKey) and upgrades noHints monotonically
+  enqueueOutboxCompletion(migrated, {
+    gameId: 'bridges',
+    boardKey: 'level:0',
+    noHints: false,
+    completedAt: 100,
     queuedAt: 1,
   });
-  enqueueOutboxScore(migrated, {
-    boardKey: 'curated:0',
-    score: 1400,
-    stars: 3,
-    maxStreak: 3,
-    cleanPct: 100,
+  enqueueOutboxCompletion(migrated, {
+    gameId: 'bridges',
+    boardKey: 'level:0',
+    noHints: true,
+    completedAt: 200,
     queuedAt: 2,
   });
   assert.equal(migrated.outbox.length, 1);
-  assert.equal(migrated.outbox[0].score, 1400);
+  assert.equal(migrated.outbox[0].noHints, true);
 });
 
 test('i18n interpolation and clock date key formatting', () => {
   setLanguagePref('en');
-  assert.equal(t('hud.moves', { moves: 2, par: 4 }), 'Moves 2/4');
+  assert.equal(t('hud.progress', { done: 2, total: 5 }), '2/5 Done');
   const key = formatDateKey(new Date(Date.UTC(2026, 0, 15, 12, 0, 0)));
   assert.equal(key, '20260115');
   assert.equal(dateKeyToNumber(key), 20260115);

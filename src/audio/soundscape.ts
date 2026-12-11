@@ -96,7 +96,6 @@ export class Soundscape {
       void this.ctx.resume().catch(() => undefined);
     }
 
-    // CoreAudio silent WAV kick for iOS Safari route recovery
     if (!this.routeAudioEl && typeof Audio !== 'undefined') {
       try {
         this.routeAudioEl = new Audio(SILENT_WAV_DATA_URI);
@@ -141,27 +140,42 @@ export class Soundscape {
     this.notesScheduled++;
   }
 
-  syncEvents(counters: AudioEventCounters, streak: number, hapticsEnabled: boolean): void {
+  resetSyncBaseline(counters: AudioEventCounters): void {
+    this.lastCounters = { ...counters };
+  }
+
+  syncEvents(counters: AudioEventCounters, progressDone: number, hapticsEnabled: boolean): void {
     if (!this.lastCounters) {
       this.lastCounters = { ...counters };
       return;
     }
 
-    if (counters.tapSeq > this.lastCounters.tapSeq) {
-      const deg = SOLAR_SCALE_SEMITONES[Math.min(streak, SOLAR_SCALE_SEMITONES.length - 1)];
-      this.playTone(midiToHz(60 + deg), 0.16, 'triangle', 0.25);
+    const deg = SOLAR_SCALE_SEMITONES[progressDone % SOLAR_SCALE_SEMITONES.length];
+    if (counters.primarySeq > this.lastCounters.primarySeq) {
+      this.playTone(midiToHz(60 + deg), 0.15, 'triangle', 0.24);
       vibratePattern(hapticsEnabled, 10);
     }
-    if (counters.streakSeq > this.lastCounters.streakSeq) {
-      const deg = SOLAR_SCALE_SEMITONES[Math.min(streak + 2, SOLAR_SCALE_SEMITONES.length - 1)];
-      this.playTone(midiToHz(67 + deg), 0.22, 'sine', 0.22, 0.03);
+    if (counters.secondarySeq > this.lastCounters.secondarySeq) {
+      this.playTone(midiToHz(67 + deg), 0.18, 'triangle', 0.24);
+      vibratePattern(hapticsEnabled, [8, 22, 8]);
+    }
+    if (counters.removeSeq > this.lastCounters.removeSeq) {
+      this.playTone(midiToHz(55), 0.10, 'sine', 0.16);
+      vibratePattern(hapticsEnabled, 6);
+    }
+    if (counters.satisfySeq > this.lastCounters.satisfySeq) {
+      this.playTone(midiToHz(72 + (progressDone % 5)), 0.24, 'sine', 0.20, 0.02);
+    }
+    if (counters.blockedSeq > this.lastCounters.blockedSeq) {
+      this.playTone(midiToHz(43), 0.14, 'triangle', 0.22);
+      vibratePattern(hapticsEnabled, [14, 24, 14]);
     }
     if (counters.undoSeq > this.lastCounters.undoSeq) {
-      this.playTone(midiToHz(55), 0.1, 'sine', 0.18);
+      this.playTone(midiToHz(53), 0.10, 'sine', 0.16);
       vibratePattern(hapticsEnabled, 6);
     }
     if (counters.hintSeq > this.lastCounters.hintSeq) {
-      this.playTone(midiToHz(74), 0.24, 'sine', 0.2);
+      this.playTone(midiToHz(74), 0.22, 'sine', 0.19);
       this.playTone(midiToHz(79), 0.28, 'sine', 0.16, 0.07);
     }
     if (counters.victorySeq > this.lastCounters.victorySeq) {

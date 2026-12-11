@@ -1,5 +1,5 @@
 {
-  "name": "prism-pulse-api-worker",
+  "name": "logic-hub-api-worker",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -9,12 +9,10 @@
     "rollback": "wrangler rollback",
     "tail": "wrangler tail",
     "typecheck": "tsc --noEmit",
-    "db:local:migrate": "wrangler d1 migrations apply prism-pulse-db --local",
-    "db:local:bounds": "wrangler d1 execute prism-pulse-db --local --file=seed-bounds.sql",
-    "db:local:init": "pnpm run db:local:migrate && pnpm run db:local:bounds",
-    "db:remote:migrate": "wrangler d1 migrations apply prism-pulse-db --remote",
-    "db:remote:bounds": "wrangler d1 execute prism-pulse-db --remote --file=seed-bounds.sql",
-    "db:remote:init": "pnpm run db:remote:migrate && pnpm run db:remote:bounds"
+    "db:local:migrate": "wrangler d1 migrations apply logic-hub-db --local",
+    "db:local:init": "pnpm run db:local:migrate",
+    "db:remote:migrate": "wrangler d1 migrations apply logic-hub-db --remote",
+    "db:remote:init": "pnpm run db:remote:migrate"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261201.1",

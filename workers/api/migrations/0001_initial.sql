@@ -1,4 +1,4 @@
--- Migration 0001: Starter Backend Schema (Users, Auth Tokens, Sync Codes, Bounds, Scores, Feedback, Error Telemetry)
+-- Migration 0001: Logic Hub Backend Schema (Users, Auth Tokens, Sync Codes, Per-Game Completions, Feedback, Error Telemetry)
 
 CREATE TABLE IF NOT EXISTS users (
   user_id TEXT PRIMARY KEY,
@@ -29,30 +29,24 @@ CREATE TABLE IF NOT EXISTS link_codes (
   FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
 );
 
-CREATE TABLE IF NOT EXISTS level_bounds (
-  board_key TEXT PRIMARY KEY,
-  cells INTEGER NOT NULL,
-  par_moves INTEGER NOT NULL,
-  max_score INTEGER NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS scores (
+CREATE TABLE IF NOT EXISTS completions (
+  game_id TEXT NOT NULL,
   board_key TEXT NOT NULL,
   user_id TEXT NOT NULL,
-  score INTEGER NOT NULL,
-  stars INTEGER NOT NULL,
-  max_streak INTEGER NOT NULL,
-  clean_pct INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL,
-  PRIMARY KEY (board_key, user_id),
+  kind TEXT NOT NULL,
+  level_num INTEGER NOT NULL DEFAULT -1,
+  no_hints INTEGER NOT NULL DEFAULT 0,
+  completed_at INTEGER NOT NULL,
+  clean_at INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (game_id, board_key, user_id),
   FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
 );
 
-CREATE INDEX IF NOT EXISTS idx_scores_rank
-  ON scores (board_key, score DESC, stars DESC, max_streak DESC, updated_at ASC);
+CREATE INDEX IF NOT EXISTS idx_completions_progress
+  ON completions (game_id, kind, no_hints, user_id, level_num, clean_at);
 
-CREATE INDEX IF NOT EXISTS idx_scores_user
-  ON scores (user_id, board_key);
+CREATE INDEX IF NOT EXISTS idx_completions_user
+  ON completions (user_id, game_id, completed_at DESC);
 
 CREATE TABLE IF NOT EXISTS feedback_reports (
   id TEXT PRIMARY KEY,
