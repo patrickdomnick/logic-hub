@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/patrickdomnick/logic-hub/compare/v0.2.0...v0.3.0) (2026-12-11)
+
+
+### Features
+
+* **chambers:** add Chambers logic puzzle game with 100 curated seeds and deductive hints ([3a3f446](https://github.com/patrickdomnick/logic-hub/commit/3a3f44680cb0f1436667d9d8108d7c4d1e293719))
+
 ## [0.2.0](https://github.com/patrickdomnick/logic-hub/compare/v0.1.0...v0.2.0) (2026-12-11)
 
 
