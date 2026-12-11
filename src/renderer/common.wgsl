@@ -84,17 +84,18 @@ fn intersectAABB(ro : vec3<f32>, invRd : vec3<f32>, bmin : vec3<f32>, bmax : vec
 }
 
 fn boxNormal(hitP : vec3<f32>, bmin : vec3<f32>, bmax : vec3<f32>) -> vec3<f32> {
-  let center = (bmin + bmax) * 0.5;
-  let halfE = (bmax - bmin) * 0.5;
-  let p = (hitP - center) / max(halfE, vec3<f32>(1e-4));
-  let ap = abs(p);
-  if (ap.y >= ap.x && ap.y >= ap.z) {
-    return vec3<f32>(0.0, select(-1.0, 1.0, p.y >= 0.0), 0.0);
+  let dMin = abs(hitP - bmin);
+  let dMax = abs(bmax - hitP);
+  let dx = min(dMin.x, dMax.x);
+  let dy = min(dMin.y, dMax.y);
+  let dz = min(dMin.z, dMax.z);
+  if (dy <= dx && dy <= dz) {
+    return vec3<f32>(0.0, select(-1.0, 1.0, dMax.y < dMin.y), 0.0);
   }
-  if (ap.x >= ap.z) {
-    return vec3<f32>(select(-1.0, 1.0, p.x >= 0.0), 0.0, 0.0);
+  if (dx <= dz) {
+    return vec3<f32>(select(-1.0, 1.0, dMax.x < dMin.x), 0.0, 0.0);
   }
-  return vec3<f32>(0.0, 0.0, select(-1.0, 1.0, p.z >= 0.0));
+  return vec3<f32>(0.0, 0.0, select(-1.0, 1.0, dMax.z < dMin.z));
 }
 
 fn intersectCylinderY(ro : vec3<f32>, rd : vec3<f32>, cx : f32, cz : f32, y0 : f32, y1 : f32, rad : f32) -> vec2<f32> {

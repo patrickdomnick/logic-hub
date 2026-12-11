@@ -80,7 +80,9 @@ fn computeTableShadow(p : vec3<f32>, sunDir : vec3<f32>, halfW : f32, halfH : f3
   if (abs(p.x) > halfW + 0.30 || abs(p.z - boardOffZ) > halfH + 0.30) {
     return 1.0;
   }
+  let cellSize = max(scene.h0.w, 0.2);
   let nodeCount = i32(scene.h1.z + 0.5);
+  let edgeCount = i32(scene.h1.w + 0.5);
   let propCount = i32(scene.h4.w + 0.5);
   let sunRatio = vec2<f32>(sunDir.x, sunDir.z) / max(sunDir.y, 0.25);
   var occ : f32 = 1.0;
@@ -90,6 +92,17 @@ fn computeTableShadow(p : vec3<f32>, sunDir : vec3<f32>, halfW : f32, halfH : f3
     let shPos = p.xz + sunRatio * (0.042 + nd.pos.y * 0.5);
     let d = length(shPos - nd.pos.xz) - nd.pos.w * 0.94;
     occ = min(occ, smoothstep(-0.02, 0.08, d));
+  }
+  for (var i : i32 = 0; i < edgeCount; i = i + 1) {
+    let ed = scene.edges[i];
+    let cnt = i32(ed.info.x + 0.5);
+    if (cnt <= 0) {
+      continue;
+    }
+    let shPos = p.xz + sunRatio * 0.028;
+    let rad = cellSize * select(0.10, 0.16, cnt == 2);
+    let d = sdSegment(shPos, ed.geom.xy, ed.geom.zw) - rad;
+    occ = min(occ, mix(0.45, 1.0, smoothstep(-0.015, 0.075, d)));
   }
   for (var i : i32 = 0; i < propCount; i = i + 1) {
     let pr = scene.props[i];
@@ -230,7 +243,7 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
   let volHit = intersectAABB(
     ro,
     invRd,
-    vec3<f32>(-halfW - 0.24, 0.0, boardOffZ - halfH - 0.24),
+    vec3<f32>(-halfW - 0.24, -0.02, boardOffZ - halfH - 0.24),
     vec3<f32>( halfW + 0.24, 0.20, boardOffZ + halfH + 0.24),
   );
   if (volHit.x <= volHit.y && volHit.y > 0.0) {
@@ -243,10 +256,10 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
     let innerZ = halfH + 0.06;
     let fh : f32 = 0.066;
     var fmins = array<vec3<f32>, 4>(
-      vec3<f32>(-outerX, 0.0, boardOffZ - outerZ),
-      vec3<f32>(-outerX, 0.0, boardOffZ + innerZ),
-      vec3<f32>(-outerX, 0.0, boardOffZ - innerZ),
-      vec3<f32>( innerX, 0.0, boardOffZ - innerZ),
+      vec3<f32>(-outerX, -0.015, boardOffZ - outerZ),
+      vec3<f32>(-outerX, -0.015, boardOffZ + innerZ),
+      vec3<f32>(-outerX, -0.015, boardOffZ - innerZ),
+      vec3<f32>( innerX, -0.015, boardOffZ - innerZ),
     );
     var fmaxs = array<vec3<f32>, 4>(
       vec3<f32>( outerX, fh, boardOffZ - innerZ),
@@ -259,8 +272,11 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
       if (tBox.x > 0.0 && tBox.x <= tBox.y && tBox.x < bestT) {
         bestT = tBox.x;
         let hp = ro + rd * tBox.x;
-        hitN = boxNormal(hp, fmins[fi], fmaxs[fi]);
-        hitAlbedo = cFrame * (0.94 + 0.18 * valueNoise(hp.xz * 14.0));
+        let rawN = boxNormal(hp, fmins[fi], fmaxs[fi]);
+        let isSide = abs(rawN.y) < 0.5;
+        hitN = select(rawN, normalize(vec3<f32>(rawN.x * 0.45, 0.89, rawN.z * 0.45)), isSide);
+        let baseFrame = cFrame * (0.94 + 0.18 * valueNoise(hp.xz * 14.0));
+        hitAlbedo = select(baseFrame, mix(baseFrame * 0.92, cPlate * 0.85, 0.30), isSide);
         hitRough = 0.30;
         hitMetal = 0.16;
         hitEmissive = vec3<f32>(0.0);
@@ -302,7 +318,7 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
     let p1 = mid + halfSpan;
     let isHoriz = abs(b.x - a.x) >= abs(b.y - a.y);
     let bridgeTop = select(0.044, 0.062, isOverpassEdge && isHoriz);
-    let bridgeBot = select(0.0, 0.018, isOverpassEdge && isHoriz);
+    let bridgeBot = select(-0.015, 0.018, isOverpassEdge && isHoriz);
 
     for (var lane : i32 = 0; lane < cnt; lane = lane + 1) {
       var off : f32 = 0.0;
@@ -370,7 +386,7 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
     }
     if (kind == 1) {
       let hs = cs * 0.34;
-      let bmin = vec3<f32>(px - hs, 0.0, pz - hs);
+      let bmin = vec3<f32>(px - hs, -0.015, pz - hs);
       let bmax = vec3<f32>(px + hs, 0.095, pz + hs);
       let tRb = intersectAABB(ro, invRd, bmin, bmax);
       if (tRb.x > 0.0 && tRb.x <= tRb.y && tRb.x < bestT) {
@@ -383,10 +399,12 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
         let lz = (hp.z - pz) / hs;
         let xMark = min(abs(lx - lz), abs(lx + lz));
         let border = max(abs(lx), abs(lz));
-        let rib = step(0.76, border) + (1.0 - step(0.16, xMark));
-        hitAlbedo = mix(cFrame * 0.42, cPlate * 0.62, clamp(rib, 0.0, 1.0));
-        hitRough = 0.40;
-        hitMetal = 0.28;
+        let rimSheen = smoothstep(0.72, 0.86, border);
+        let xInlay = 1.0 - smoothstep(0.10, 0.20, xMark);
+        let rib = max(rimSheen, xInlay * (1.0 - rimSheen * 0.4));
+        hitAlbedo = mix(cFrame * 0.42, mix(cPlate * 0.68, cGold, rimSheen * 0.18), clamp(rib, 0.0, 1.0));
+        hitRough = mix(0.40, 0.26, rimSheen);
+        hitMetal = mix(0.26, 0.48, rimSheen);
       }
     } else if (kind == 2) {
       let bridgeW = cs * 0.48;
@@ -399,18 +417,23 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
         let hp = ro + rd * tBr.x;
         hitN = boxNormal(hp, bmin, bmax);
         hitKind = 5;
+        let along = abs(hp.x - px);
         let across = abs(hp.z - pz) / bridgeD;
         let hasCross = (pflags & 3) == 3;
-        if (across > 0.74) {
+        let isEndBracket = along > bridgeW * 0.78;
+        if (across > 0.74 || isEndBracket) {
           hitAlbedo = cGold;
-          hitMetal = 0.75;
-          hitRough = 0.22;
+          hitMetal = 0.78;
+          hitRough = 0.20;
           hitEmissive = cGold * select(0.14, 0.34, hasCross);
         } else {
+          let centerStripe = 1.0 - smoothstep(0.12, 0.24, across);
           let slats = smoothstep(0.2, 0.8, sin((hp.x - px) * 55.0) * 0.5 + 0.5);
-          hitAlbedo = mix(cFrame * 0.9, cIvory * 0.78, slats * 0.35);
-          hitMetal = 0.30;
-          hitRough = 0.34;
+          var deckCol = mix(cFrame * 0.88, cIvory * 0.80, slats * 0.35);
+          deckCol = mix(deckCol, cIvory * 0.96, centerStripe * 0.55);
+          hitAlbedo = deckCol;
+          hitMetal = 0.28;
+          hitRough = 0.32;
           hitEmissive = select(vec3<f32>(0.0), cAccent * 0.16, hasCross);
         }
       }
@@ -559,7 +582,7 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
   let NdotH = max(dot(hitN, H), 0.0);
 
   var shadow : f32 = 1.0;
-  if (hitKind == 0 || hitKind == 1) {
+  if (hitKind == 0) {
     shadow = computeTableShadow(hitPos, sunDir, halfW, halfH, boardOffZ);
   }
 

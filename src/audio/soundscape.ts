@@ -152,11 +152,15 @@ export class Soundscape {
 
     const deg = SOLAR_SCALE_SEMITONES[progressDone % SOLAR_SCALE_SEMITONES.length];
     if (counters.primarySeq > this.lastCounters.primarySeq) {
-      this.playTone(midiToHz(60 + deg), 0.15, 'triangle', 0.24);
+      const rootHz = midiToHz(60 + deg);
+      this.playTone(rootHz, 0.15, 'triangle', 0.22);
+      this.playTone(rootHz * 2, 0.09, 'sine', 0.06, 0.008);
       vibratePattern(hapticsEnabled, 10);
     }
     if (counters.secondarySeq > this.lastCounters.secondarySeq) {
-      this.playTone(midiToHz(67 + deg), 0.18, 'triangle', 0.24);
+      const baseHz = midiToHz(67 + deg);
+      this.playTone(baseHz, 0.17, 'triangle', 0.21);
+      this.playTone(midiToHz(74 + deg), 0.14, 'sine', 0.09, 0.018);
       vibratePattern(hapticsEnabled, [8, 22, 8]);
     }
     if (counters.removeSeq > this.lastCounters.removeSeq) {
@@ -164,7 +168,10 @@ export class Soundscape {
       vibratePattern(hapticsEnabled, 6);
     }
     if (counters.satisfySeq > this.lastCounters.satisfySeq) {
-      this.playTone(midiToHz(72 + (progressDone % 5)), 0.24, 'sine', 0.20, 0.02);
+      const rootMidi = 72 + (progressDone % 5);
+      this.playTone(midiToHz(rootMidi), 0.24, 'sine', 0.18, 0.015);
+      this.playTone(midiToHz(rootMidi + 7), 0.26, 'sine', 0.11, 0.055);
+      this.playTone(midiToHz(rootMidi + 12), 0.28, 'sine', 0.08, 0.095);
     }
     if (counters.blockedSeq > this.lastCounters.blockedSeq) {
       this.playTone(midiToHz(43), 0.14, 'triangle', 0.22);
@@ -179,9 +186,10 @@ export class Soundscape {
       this.playTone(midiToHz(79), 0.28, 'sine', 0.16, 0.07);
     }
     if (counters.victorySeq > this.lastCounters.victorySeq) {
-      const chord = [60, 64, 67, 72, 76];
+      const chord = [60, 64, 67, 72, 76, 79];
       chord.forEach((m, idx) => {
-        this.playTone(midiToHz(m), 0.48, 'triangle', 0.22, idx * 0.06);
+        this.playTone(midiToHz(m), 0.56 + idx * 0.06, 'triangle', 0.20 * (1 - idx * 0.09), idx * 0.055);
+        this.playTone(midiToHz(m + 12), 0.42, 'sine', 0.05, idx * 0.055 + 0.02);
       });
       vibratePattern(hapticsEnabled, [18, 40, 28]);
     }

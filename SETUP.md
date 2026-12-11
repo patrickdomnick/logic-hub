@@ -38,3 +38,16 @@ Until configured, the app runs seamlessly in **offline/mock mode** using `localS
 3. Add GitHub Actions **Repository Secrets**: `CLOUDFLARE_API_TOKEN` (`Account → D1: Edit` + `Account → Workers Scripts: Edit`) and `CLOUDFLARE_ACCOUNT_ID`.
 4. Deploy: `pnpm api:deploy`.
 5. Set the Worker URL in `public/config.json` (`"mode": "cloudflare"`, `"apiBaseUrl": "https://logic-hub-api.<your-subdomain>.workers.dev"`) and set GitHub Actions variable `API_BASE_URL`.
+
+---
+
+## 4. Live Deployment Checklist
+
+1. **GitHub Pages** (`https://patrickdomnick.github.io/logic-hub/`):
+   - Open **Settings → Pages → Build and deployment** and set **Source** to **GitHub Actions**.
+   - Re-run `Deploy to GitHub Pages` (or push to `main`).
+2. **Release Please Automated Version PRs**:
+   - Open **Settings → Actions → General → Workflow permissions** and enable **Allow GitHub Actions to create and approve pull requests**.
+3. **Cloudflare Worker & D1 Backend**:
+   - Provision D1 (`logic-hub-db`), set `database_id` in `workers/api/wrangler.toml`, add `CLOUDFLARE_API_TOKEN` & `CLOUDFLARE_ACCOUNT_ID` secrets, set `API_BASE_URL`, and update `public/config.json` to `"mode": "cloudflare"`.
+   - `workers/api/wrangler.toml` already allows `https://patrickdomnick.github.io` in `ALLOWED_ORIGINS`.
