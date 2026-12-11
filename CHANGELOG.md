@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/patrickdomnick/logic-hub/compare/v0.3.0...v0.4.0) (2026-12-11)
+
+
+### Features
+
+* **chambers:** add distinct room colors, bolted starter blocks, 1-tap controls, row/col highlights, guided pillars, and visual-only hints ([18337cc](https://github.com/patrickdomnick/logic-hub/commit/18337cc798282ede38ae462a61e3ef67f9a5349f))
+
 ## [0.3.0](https://github.com/patrickdomnick/logic-hub/compare/v0.2.0...v0.3.0) (2026-12-11)
 
 
