@@ -48,3 +48,12 @@ One line per area: what owns what. For large files, `grep -n` for the symbol you
 - `scripts/check-contracts.mjs` — Fast <100 ms guard (ABI, WGSL, spoilers, PWA paths, i18n, 100 seeds, release parity, API routes, file sizes).
 - `scripts/inspect-backend.mjs`, `scripts/sync-feedback-to-github.mjs`, `scripts/player-stats.mjs`, `scripts/check-conventional-commit.mjs`, `scripts/classify-dependabot-pr.mjs`.
 - `tests/unit/*.test.mjs`, `tests/e2e/playtest.spec.ts` (PR gate), `tests/e2e/ai-playtest.spec.ts` (`pnpm playtest:ai`).
+
+### Chambers Plugin (`sim/games/chambers/`, `src/games/chambers/`)
+
+- `sim/games/chambers/types.go` — Scene buffer layout (`944` floats), cell kinds, marks, wall masks, flags, alert/hint enums.
+- `sim/games/chambers/specs.go` — Deterministic 100-level progression (`0..99`), endless rotation (`100+`), and UTC `YYYYMMDD` daily specs.
+- `sim/games/chambers/solver.go` — Zero-allocation 2-Star Battle solver (`DeduceSolve`, `CountSolutions`, `FindAlternateSolution`, `ComputeNextHint`) with 100-bit bitmask unit packing & pigeonhole rules.
+- `sim/games/chambers/generator.go` — Bimodal chamber partitioning, counterexample-guided wall carving, load-bearing Pillars & Linked Pads synthesis (`GeneratePuzzleOnce`, `MechanicsAreLoadBearing`, `GeneratePuzzle`).
+- `sim/games/chambers/engine.go`, `sim/games/chambers/interactions.go`, `sim/games/chambers/render_sync.go`, `sim/games/chambers/seeds.go` — Simulation engine, tap/drag/right-click/undo/auto-crossout interactions, flat `float32` GPU/telemetry sync, and curated seeds `CuratedSpecs`.
+- `src/games/chambers/index.ts`, `src/games/chambers/shader.wgsl` — Client plugin definition and `O(1)` 3×3-LUT WebGPU WGSL raytracer (`SceneData` 944 floats).

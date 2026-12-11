@@ -339,6 +339,7 @@ export function createSheetsController(deps: SheetsDeps) {
     byId('val-audio').textContent = deps.store.settings.muted ? t('common.off') : t('common.on');
     byId('val-haptics').textContent = deps.store.settings.hapticsEnabled ? t('common.on') : t('common.off');
     byId('val-battery').textContent = deps.store.settings.batterySaver ? t('common.on') : t('common.off');
+    byId('val-auto-crossout').textContent = deps.store.settings.autoCrossout ? t('common.on') : t('common.off');
     byId('val-solar-auto').textContent = deps.store.settings.solarAuto ? t('common.on') : t('common.off');
     const slider = byId<HTMLInputElement>('input-solar-hour');
     const hour = deps.store.settings.solarAuto ? deps.getLocalSolarHours() : deps.store.settings.solarHour;
@@ -471,6 +472,12 @@ export function createSheetsController(deps: SheetsDeps) {
   });
   byId('btn-toggle-battery').addEventListener('click', () => {
     deps.store.settings.batterySaver = !deps.store.settings.batterySaver;
+    saveStore(deps.store);
+    deps.applySolarAndTheme();
+    renderSettingsSheet();
+  });
+  byId('btn-toggle-auto-crossout').addEventListener('click', () => {
+    deps.store.settings.autoCrossout = !deps.store.settings.autoCrossout;
     saveStore(deps.store);
     deps.applySolarAndTheme();
     renderSettingsSheet();

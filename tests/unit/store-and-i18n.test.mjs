@@ -19,12 +19,16 @@ test('multi-game store defaults, monotonic hint-free completions, activeRun, and
   const def = createDefaultStore();
   assert.equal(def.version, 1);
   assert.equal(def.activeGameId, 'bridges');
+  assert.ok(def.games.chambers);
   assert.equal(def.settings.solarAuto, true);
+  assert.equal(def.settings.autoCrossout, true);
 
   const migrated = migrateStore({ settings: { muted: true } });
   assert.equal(migrated.settings.muted, true);
   assert.equal(migrated.settings.hapticsEnabled, true);
+  assert.equal(migrated.settings.autoCrossout, true);
   assert.equal(migrated.activeGameId, 'bridges');
+  assert.equal(migrateStore({ settings: { autoCrossout: false } }).settings.autoCrossout, false);
 
   // Level 0 solved with hint: unlocks level 1, does NOT count as clean
   recordLevelCompletion(migrated, 'bridges', 0, false, 1000);
@@ -43,6 +47,12 @@ test('multi-game store defaults, monotonic hint-free completions, activeRun, and
   // Re-playing cleanly->hinted never downgrades noHints
   recordLevelCompletion(migrated, 'bridges', 0, false, 3000);
   assert.equal(prog.levels[0].noHints, true);
+
+  // Chambers progress & dailies are tracked independently
+  recordLevelCompletion(migrated, 'chambers', 0, true, 1200);
+  recordDailyCompletion(migrated, 'chambers', '20261210', true, 1300);
+  assert.equal(countCleanLevels(getGameProgress(migrated, 'chambers')), 1);
+  assert.equal(countCleanDailies(getGameProgress(migrated, 'chambers')), 1);
 
   // Daily completions track clean vs hinted separately
   recordDailyCompletion(migrated, 'bridges', '20261209', false, 1000);
@@ -83,6 +93,8 @@ test('multi-game store defaults, monotonic hint-free completions, activeRun, and
 test('i18n interpolation and clock date key formatting', () => {
   setLanguagePref('en');
   assert.equal(t('hud.progress', { done: 2, total: 5 }), '2/5 Done');
+  assert.equal(t('game.chambers.name'), 'Chambers');
+  assert.equal(t('settings.autoCrossout'), 'Auto-Crossout Invalid Tiles');
   const key = formatDateKey(new Date(Date.UTC(2026, 0, 15, 12, 0, 0)));
   assert.equal(key, '20260115');
   assert.equal(dateKeyToNumber(key), 20260115);

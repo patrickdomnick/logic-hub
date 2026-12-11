@@ -11,10 +11,11 @@ A **100% chill, zero-pressure** collection of tactile **WebGPU raytraced** logic
 
 ## Current Project State
 
-- **Live Now — Logic Hub + Game #1: Bridges (`bridges`)**:
-  - Distilled from `conveyer-sushi` into Classic Hashiwokakero (`0`/`1`/`2` orthogonal bridges, exact capacities `1..8`, single connected network, crossing guard) plus solver-verified **Roadblocks** (sever sightlines) and **Overpasses** (elevated orthogonal crossing arches).
-  - **100 Curated Seeds + 101+ Endless + Daily**: Levels **1–100** generate from handpicked, solver-verified unique-solution seeds ramping across 4 tiers (`1–25` Classic, `26–50` Roadblocks, `51–75` Overpasses, `76–100` Combined), followed by deterministic endless generation (**101+**) and a shared UTC **Daily Puzzle**.
-  - **Zero-Spoiler Solver Hint**: Opt-in deductive hint (`SolveFromPartial`) so you never get stuck without leaking solution bits onto resting pieces.
+- **Live Now — Logic Hub (`bridges` + `chambers`)**:
+  - **Game #1 — Bridges (`bridges`)**: Distilled from `conveyer-sushi` into Classic Hashiwokakero (`0`/`1`/`2` orthogonal bridges, exact capacities `1..8`, single connected network, crossing guard) plus solver-verified **Roadblocks** (sever sightlines) and **Overpasses** (elevated orthogonal crossing arches).
+  - **Game #2 — Chambers (`chambers`)**: Tactile 2-Star Battle logic puzzle (`8×8 → 10×10`) with 2 faceted 3D **Star Prisms** per row/column/chamber (zero diagonal or orthogonal touching, live 2-pip frame rim indicators), escalating through solver-verified **Blocked Pillars**, **Special `1`/`3` Chambers**, and **Linked Pads**, plus toggleable **Auto-Crossout** and drag-painted `×` marks.
+  - **100 Curated Seeds + 101+ Endless + Daily (Per Game)**: Levels **1–100** generate from handpicked, solver-verified unique-solution seeds ramping across 4 tiers per game, followed by deterministic endless generation (**101+**) and shared UTC **Daily Puzzles**.
+  - **Zero-Spoiler Explanatory Hints**: Opt-in solver-backed hints (`SolveFromPartial` / `ComputeNextHint`) highlight forced moves or conflicting placements with deductive reasoning — never leaking solution bits onto resting tiles.
   - **Unified Tactile Feel**: 4 linear-space raytraced palettes (`Jewel Atelier`, `Cyber Arcade`, `Sunlit Studio`, `Cathedral Glass`), 24-hour real-world solar lighting drift, harmonic procedural Web Audio + iOS Taptic haptics, direct zero-tap resume, and a true **0-FPS idle loop** when animations settle.
 - **Hint-Free Leaderboards & Backend**:
   - Two separate per-game leaderboards track **Levels Progress** and **Daily Completed**. Hint-assisted solves still unlock the next level cleanly, while only hint-free (`0 hints`) clears count toward leaderboard ranks.

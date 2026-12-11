@@ -191,3 +191,173 @@ export function solvePublicBoard(
   if (!dfs()) throw new Error('Public E2E solver failed to solve board');
   return val.slice();
 }
+
+/**
+ * Zero-spoiler Chambers (Star Battle variant) solver operating strictly on public
+ * NodeTelemetry + PropTelemetry (room quotas + linked pair specs).
+ */
+export function solvePublicChambers(
+  nodes: readonly NodeTelemetry[],
+  props: readonly PropTelemetry[],
+  gridN: number,
+): boolean[] {
+  const total = gridN * gridN;
+  if (nodes.length < total) {
+    throw new Error(`Expected ${total} cell telemetry entries, got ${nodes.length}`);
+  }
+
+  const cellRoom = new Array<number>(total);
+  const isPillar = new Array<boolean>(total);
+  const isGiven = new Array<boolean>(total);
+  const linkPartner = new Array<number>(total).fill(-1);
+
+  let maxRoom = 0;
+  for (let i = 0; i < total; i++) {
+    cellRoom[i] = nodes[i].target;
+    if (cellRoom[i] + 1 > maxRoom) maxRoom = cellRoom[i] + 1;
+    isPillar[i] = nodes[i].kind === 1;
+    isGiven[i] = nodes[i].kind === 2;
+  }
+
+  const roomQuota = new Array<number>(maxRoom).fill(2);
+  for (const p of props) {
+    if (p.kind >= 11 && p.kind <= 13) {
+      if (p.col >= 0 && p.col < maxRoom) {
+        roomQuota[p.col] = p.kind - 10;
+      }
+    } else if (p.kind === 3 || p.kind === 4) {
+      const a = Math.round(p.wx);
+      const b = p.pflags;
+      if (a >= 0 && a < total && b >= 0 && b < total) {
+        linkPartner[a] = b;
+        linkPartner[b] = a;
+      }
+    }
+  }
+
+  const neighbors: number[][] = Array.from({ length: total }, () => []);
+  const roomCells: number[][] = Array.from({ length: maxRoom }, () => []);
+  const rowCells: number[][] = Array.from({ length: gridN }, () => []);
+  const colCells: number[][] = Array.from({ length: gridN }, () => []);
+
+  for (let i = 0; i < total; i++) {
+    const r = Math.floor(i / gridN);
+    const c = i % gridN;
+    roomCells[cellRoom[i]].push(i);
+    rowCells[r].push(i);
+    colCells[c].push(i);
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        if (dr === 0 && dc === 0) continue;
+        const rr = r + dr;
+        const cc = c + dc;
+        if (rr >= 0 && rr < gridN && cc >= 0 && cc < gridN) {
+          neighbors[i].push(rr * gridN + cc);
+        }
+      }
+    }
+  }
+
+  const allUnits: Array<{ cells: number[]; quota: number }> = [];
+  for (let rm = 0; rm < maxRoom; rm++) allUnits.push({ cells: roomCells[rm], quota: roomQuota[rm] });
+  for (let r = 0; r < gridN; r++) allUnits.push({ cells: rowCells[r], quota: 2 });
+  for (let c = 0; c < gridN; c++) allUnits.push({ cells: colCells[c], quota: 2 });
+
+  const setCell = (val: Int8Array, idx: number, v: 0 | 1): boolean => {
+    if (val[idx] === v) return true;
+    if (val[idx] !== -1) return false;
+    if (v === 1 && isPillar[idx]) return false;
+    val[idx] = v;
+    if (v === 1) {
+      for (const nb of neighbors[idx]) {
+        if (!setCell(val, nb, 0)) return false;
+      }
+    }
+    const partner = linkPartner[idx];
+    if (partner >= 0 && !setCell(val, partner, v)) return false;
+    return true;
+  };
+
+  const propagate = (val: Int8Array): boolean => {
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const u of allUnits) {
+        let p = 0;
+        let uk = 0;
+        for (const i of u.cells) {
+          if (val[i] === 1) p++;
+          else if (val[i] === -1) uk++;
+        }
+        if (p > u.quota || p + uk < u.quota) return false;
+        if (uk === 0) continue;
+        if (p === u.quota) {
+          for (const i of u.cells) {
+            if (val[i] === -1) {
+              if (!setCell(val, i, 0)) return false;
+              changed = true;
+            }
+          }
+        } else if (p + uk === u.quota) {
+          for (const i of u.cells) {
+            if (val[i] === -1) {
+              if (!setCell(val, i, 1)) return false;
+              changed = true;
+            }
+          }
+        }
+      }
+    }
+    return true;
+  };
+
+  const init = new Int8Array(total).fill(-1);
+  for (let i = 0; i < total; i++) {
+    if (isPillar[i] && !setCell(init, i, 0)) throw new Error('Inconsistent pillars');
+    if (isGiven[i] && !setCell(init, i, 1)) throw new Error('Inconsistent givens');
+  }
+
+  let steps = 0;
+  const search = (state: Int8Array): Int8Array | null => {
+    steps++;
+    if (steps > 80_000 || !propagate(state)) return null;
+
+    let bestCell = -1;
+    let bestScore = 1e9;
+    for (const u of allUnits) {
+      let p = 0;
+      let uk = 0;
+      let firstUnk = -1;
+      for (const i of u.cells) {
+        if (state[i] === 1) p++;
+        else if (state[i] === -1) {
+          if (firstUnk < 0) firstUnk = i;
+          uk++;
+        }
+      }
+      if (uk === 0) continue;
+      const slack = uk - (u.quota - p);
+      if (slack < bestScore) {
+        bestScore = slack;
+        bestCell = firstUnk;
+      }
+    }
+    if (bestCell < 0) return state;
+
+    const b1 = state.slice();
+    if (setCell(b1, bestCell, 1)) {
+      const r1 = search(b1);
+      if (r1) return r1;
+    }
+    const b0 = state.slice();
+    if (setCell(b0, bestCell, 0)) {
+      const r0 = search(b0);
+      if (r0) return r0;
+    }
+    return null;
+  };
+
+  const solved = search(init);
+  if (!solved) throw new Error('Public Chambers E2E solver failed to solve board');
+  return Array.from(solved, (v) => v === 1);
+}

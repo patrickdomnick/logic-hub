@@ -1,4 +1,4 @@
-# Spec 01 — Logic Hub & Bridges (Current Truth)
+# Spec 01 — Logic Hub (Current Truth)
 
 - **Status**: `Active`
 - **App Name**: **Logic Hub** (`logic-hub`)
@@ -41,3 +41,24 @@ Simplified Hashiwokakero (*Bridges*) distilled from `conveyer-sushi`:
   - **Tier 4 (Levels 76–100)**: `Roadblocks + Overpasses` (`8×8 → 10×10`), all 100 curated seeds proven uniquely solvable.
   - **Levels 101+**: Deterministic varied `7×7–10×10` rotation across Classic, Roadblocks, Overpasses, and Both.
 - **Dual Mobile + PC Controls**: Station tap→tap, drag→neighbor, tap active bridge to cycle `1→2→0`, direct empty-corridor click, right-click decrement on desktop, hover highlights, and `Z`/`U` (Undo), `R` (Reset), `H` (Hint), `M` (Mute), `Esc` (Hub).
+
+## 4. Game #2 — Chambers (`chambers`)
+2-Star Battle puzzle with sculptural rooms, spatial obstacles, and zero-guess human-logic verification:
+- **Core Rules**:
+  1. Place **2 faceted 3D Star Prisms** in every row and every column (shown by **2 glowing rim pips** on the outer board frame).
+  2. Each sculpted polygonal **Chamber** requires its target count (`2` by default, or `1` / `3` on Special Chambers; quotas always sum to `2N`).
+  3. **Zero Touching**: No two Star Prisms may touch orthogonally or diagonally (all 8 neighbors stay empty).
+- **3 Progressive Spatial Mechanics**:
+  1. **Blocked Pillars**: Impassable dark basalt monoliths that sever rooms visually and cannot hold Star Prisms.
+  2. **Special `1` & `3` Chambers**: Asymmetric rooms marked with carved floor badges (`1` or `3`) requiring exact non-standard Prism counts while keeping `sum(quotas) = 2N`.
+  3. **Linked Pads**: Matched metallic rune pairs where either **both pads** hold a Star Prism simultaneously or **neither** does.
+- **100-Level Difficulty Ramp (`8×8 → 10×10`) & 101+ Endless / Daily**:
+  - **Tier 1 (Levels 1–25 · Classic)**: `8×8 → 9×9`, 2 per row/col/room (Lv 1–5 start with 2 locked Givens, Lv 6–10 with 1 Given, Lv 11–25 with 0 Givens).
+  - **Tier 2 (Levels 26–50 · + Pillars)**: `9×9 → 10×10`, solver-verified load-bearing Blocked Pillars.
+  - **Tier 3 (Levels 51–75 · + Special 1/3 Chambers)**: `9×9 → 10×10`, Pillars plus Special `1` & `3` Chambers.
+  - **Tier 4 (Levels 76–100 · + Linked Pads)**: `10×10`, combining Pillars, Special Chambers, and solver-verified load-bearing Linked Pads.
+  - **Levels 101+ & Daily**: Deterministic rotation across `8×8–10×10` and all 4 mechanic tiers.
+- **Controls, Deductive Solver Hints & Auto-Crossout**:
+  - Tap cycles `Empty -> Manual × -> Star Prism -> Empty` with live conflict guardrails; drag paints/erases `×` grouped as one Undo step; desktop hover + right-click `×` toggle + `Z`/`U`/`R`/`H`/`M`/`Esc`.
+  - **Auto-Crossout** (default **On**, toggleable in Settings) subtly dots tiles ruled out by current Prisms/links without overwriting manual `×` marks.
+  - Zero-guessing deductive solver (`DeduceSolve` + `CountSolutions == 1`) backs every curated board and explanatory **Hint** (forced move reason or highlighted conflicting Prism to remove).

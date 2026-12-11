@@ -11,7 +11,7 @@ fi
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT_DIR="${ROOT_DIR}/public/games"
 MAX_BYTES=256000 # 250 KB hard budget per game WASM
-GAMES=("bridges")
+GAMES=("bridges" "chambers")
 
 mkdir -p "${OUT_DIR}"
 

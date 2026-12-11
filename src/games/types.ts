@@ -13,6 +13,8 @@ export interface GamePlugin {
   nameKey: TranslationKey;
   taglineKey: TranslationKey;
   rulesKeys: readonly TranslationKey[];
+  alertKeys: Readonly<Record<number, TranslationKey>>;
+  hintKeys: Readonly<Record<number, TranslationKey>>;
   wasmUrl: string;
   shaderCode: string;
   sceneFloats: number;

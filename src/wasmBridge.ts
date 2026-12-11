@@ -9,6 +9,7 @@ export interface SimExports {
   sim_step: (dt: number) => void;
   sim_set_time_of_day: (hours: number) => void;
   sim_set_theme: (idx: number) => void;
+  sim_set_option?: (key: number, val: number) => void;
   sim_undo: () => number;
   sim_hint: () => number;
   sim_tap_world: (wx: number, wz: number) => number;
@@ -22,6 +23,9 @@ export interface SimExports {
   sim_cycle_edge_by_nodes: (a: number, b: number) => number;
   sim_restore_edge: (idx: number, count: number) => void;
   sim_finish_restore: (hintCount: number) => void;
+  sim_node_count?: () => number;
+  sim_save_len?: () => number;
+  sim_save_get?: (idx: number) => number;
   sim_scene_ptr: () => number;
   sim_scene_len: () => number;
   sim_state_ptr: () => number;
@@ -57,6 +61,7 @@ export interface NodeTelemetry {
   flags: number;
   satisfied: boolean;
   isolated: boolean;
+  kind: number;
 }
 
 export interface EdgeTelemetry {
@@ -290,9 +295,10 @@ export class WasmSimulation {
 
   getNodes(): NodeTelemetry[] {
     const snap = this.getSnapshot();
+    const count = this.exports.sim_node_count ? this.exports.sim_node_count() : snap.progressTotal;
     const view = new Float32Array(this.exports.memory.buffer, this.nodesPtr, this.nodesFloats);
     const out: NodeTelemetry[] = [];
-    for (let i = 0; i < snap.progressTotal; i++) {
+    for (let i = 0; i < count; i++) {
       const off = i * 8;
       const flags = Math.round(view[off + 6]);
       out.push({
@@ -307,6 +313,7 @@ export class WasmSimulation {
         flags,
         satisfied: (flags & 2) !== 0,
         isolated: (flags & 4) !== 0,
+        kind: Math.round(view[off + 7]),
       });
     }
     return out;
@@ -439,6 +446,22 @@ export class WasmSimulation {
 
   hint(): number {
     return this.exports.sim_hint();
+  }
+
+  setOption(key: number, val: number): void {
+    this.exports.sim_set_option?.(key, val);
+  }
+
+  getSaveValues(): number[] {
+    if (this.exports.sim_save_len && this.exports.sim_save_get) {
+      const len = this.exports.sim_save_len();
+      const out: number[] = [];
+      for (let i = 0; i < len; i++) {
+        out.push(this.exports.sim_save_get(i));
+      }
+      return out;
+    }
+    return this.getEdges().map((e) => e.count);
   }
 
   restoreBoard(edgeCounts: readonly number[], hintCount: number): void {

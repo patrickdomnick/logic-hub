@@ -46,6 +46,7 @@ export interface SettingsState {
   solarHour: number;
   themeIdx: number;
   language: LanguagePref;
+  autoCrossout: boolean;
 }
 
 export interface AppStore {
@@ -74,6 +75,7 @@ export function createDefaultStore(): AppStore {
     activeGameId: 'bridges',
     games: {
       bridges: createDefaultGameProgress(),
+      chambers: createDefaultGameProgress(),
     },
     settings: {
       muted: false,
@@ -83,6 +85,7 @@ export function createDefaultStore(): AppStore {
       solarHour: 14.5,
       themeIdx: 0,
       language: 'auto',
+      autoCrossout: true,
     },
     auth: {
       userId: '',
@@ -155,7 +158,11 @@ export function migrateStore(raw: unknown): AppStore {
     base.games[base.activeGameId] = createDefaultGameProgress();
   }
   if (obj.settings && typeof obj.settings === 'object') {
-    base.settings = { ...base.settings, ...obj.settings };
+    base.settings = {
+      ...base.settings,
+      ...obj.settings,
+      autoCrossout: typeof obj.settings.autoCrossout === 'boolean' ? obj.settings.autoCrossout : true,
+    };
   }
   if (obj.auth && typeof obj.auth === 'object') {
     base.auth = { ...base.auth, ...obj.auth };

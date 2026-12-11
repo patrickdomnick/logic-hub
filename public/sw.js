@@ -8,6 +8,7 @@ const CORE_PRECACHE_URLS = [
   './apple-touch-icon.png',
   './icon-512.png',
   './games/bridges.wasm',
+  './games/chambers.wasm',
 ];
 
 async function precacheAtomicBundle() {

@@ -17,8 +17,15 @@ Search this file with `grep -n` rather than loading it whole. Add a dated delta 
 - Added layered Web Audio harmonic overtones (`src/audio/soundscape.ts`), expanded iOS Taptic overlays + projected DOM station-satisfaction `✓` callouts + smart Undo/Reset disabled states (`src/main.ts`, `src/style.css`), plus backdrop-click dismissal & auto-scroll in Levels (`src/ui/sheets.ts`).
 - Added GitHub Pages origin to Worker CORS (`workers/api/wrangler.toml`) and live deployment checklist in `SETUP.md`.
 
+## 4. Game #2 — Chambers (`chambers`) (`2026-12-11`)
+- Added self-contained **Chambers** WASM simulation (`sim/games/chambers/` → `public/games/chambers.wasm`, `SceneFloats = 944`), WebGPU `O(1)` 3×3-LUT raytracer (`src/games/chambers/shader.wgsl`), and client plugin (`src/games/chambers/index.ts`).
+- Implemented 2-Star Battle core rules (`8×8 → 10×10`, 2 faceted 3D Star Prisms per row/col/room, zero 8-neighbor touching, 2-pip row/col frame rim indicators) plus 3 escalating spatial mechanics: **Blocked Pillars**, **Special `1`/`3` Chambers** (carved floor badges, quotas summing to `2N`), and **Linked Pads** (paired atomic rune pads).
+- Built zero-allocation 100-bit bitmask unit-packing & pigeonhole deductive solver (`DeduceSolve` + `CountSolutions` + `FindAlternateSolution`) and bimodal wall-carving generator; curated 100 load-bearing human-solvable seeds (`sim/cmd/curate-chambers` → `sim/games/chambers/seeds.go`), 101+ Endless, and UTC Daily support.
+- Added per-cell tap cycling (`Empty -> Manual × -> Star Prism -> Empty`), drag painting (`×` in 1 Undo step), Auto-Crossout setting (default On, preserves Manual `×`), explanatory HUD Hint reasons (`alertKeys` / `hintKeys`), isolated Worker `KNOWN_GAMES` leaderboards (`bridges` & `chambers`), and multi-game PWA caching + contract parity checks.
+
 | Version | Summary | Verification |
 | :--- | :--- | :--- |
 | `0.1.0` | Initial standalone template release | `pnpm verify` |
 | `0.1.0` | Logic Hub platform + Game #1 Bridges + 100 curated seeds + hint-free progress/daily leaderboards | `pnpm verify` |
-| `0.1.0` | Bridges raytracer seam fix + shadows/props + audio/haptics UX polish + deploy readiness | `pnpm verify` |
+| `0.2.0` | Bridges raytracer seam fix + shadows/props + audio/haptics UX polish + deploy readiness | `pnpm verify` |
+| `0.3.0` | Game #2 Chambers (Pillars, Special 1/3 Rooms, Linked Pads), 100 curated seeds, Auto-Crossout & deductive hints | `pnpm verify` + `pnpm playtest:ai` |

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { projectWorldToScreen } from '../../src/camera';
 import { analyzePngPixels, diffPngPct } from './pixel-audit';
-import { solvePublicBoard } from './solve-public';
+import { solvePublicBoard, solvePublicChambers } from './solve-public';
 
 function attachRuntimeGuards(page: Page) {
   const errors: string[] = [];
@@ -275,3 +275,161 @@ test('Offline / dead backend resilience: boots and plays cleanly when network AP
   expect((await page.evaluate(() => window.__GAME_TEST__!.getSnapshot())).phase).toBe('playing');
   expect(errors).toEqual([]);
 });
+
+test('Chambers: mobile portrait & desktop framing, tap cycle, Auto-Crossout toggle, Hint/Undo/Restart, Tiers 1-4 & Daily', async ({
+  page,
+  browser,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  const errors = attachRuntimeGuards(page);
+
+  await page.goto('/');
+  await page.waitForFunction(() => Boolean(window.__GAME_TEST__), null, { timeout: 25_000 });
+  await page.evaluate(async () => {
+    await window.__GAME_TEST__!.selectGame('chambers');
+    window.__GAME_TEST__!.startLevel(0);
+    await window.__GAME_TEST__!.stepTicks(6);
+  });
+
+  const initSnap = await page.evaluate(() => window.__GAME_TEST__!.getSnapshot());
+  expect(await page.evaluate(() => window.__GAME_TEST__!.getActiveGameId())).toBe('chambers');
+  expect(initSnap.gridCols).toBe(8);
+  expect(initSnap.progressTotal).toBe(16);
+  expect(initSnap.phase).toBe('playing');
+
+  // Verify 0-FPS idle at rest
+  const f0 = await page.evaluate(() => window.__GAME_TEST__!.getRendererDiagnostics()!.renderedFrames);
+  await page.waitForTimeout(450);
+  const f1 = await page.evaluate(() => window.__GAME_TEST__!.getRendererDiagnostics()!.renderedFrames);
+  expect(f1 - f0).toBe(0);
+
+  const chMobPng = await page.screenshot({ path: testInfo.outputPath('chambers-mobile.png') });
+  expect(analyzePngPixels(chMobPng).contrastP95P05).toBeGreaterThan(0.15);
+
+  // Solve telemetry for Level 1 & verify Empty -> ManualCross -> Prism -> Empty tap cycle
+  const { nodes: lv1Nodes, props: lv1Props } = await page.evaluate(() => ({
+    nodes: window.__GAME_TEST__!.getNodes(),
+    props: window.__GAME_TEST__!.getProps(),
+  }));
+  const lv1Sol = solvePublicChambers(lv1Nodes, lv1Props, initSnap.gridCols);
+  const tapTargetIdx = lv1Nodes.findIndex((n, idx) => n.kind === 0 && lv1Sol[idx]);
+  expect(tapTargetIdx).toBeGreaterThanOrEqual(0);
+
+  await touchNodeAt(page, tapTargetIdx);
+  await page.evaluate(() => window.__GAME_TEST__!.stepTicks(4));
+  expect((await page.evaluate((i) => window.__GAME_TEST__!.getNodes()[i].connected, tapTargetIdx))).toBe(1);
+
+  await touchNodeAt(page, tapTargetIdx);
+  await page.evaluate(() => window.__GAME_TEST__!.stepTicks(4));
+  expect((await page.evaluate((i) => window.__GAME_TEST__!.getNodes()[i].connected, tapTargetIdx))).toBe(2);
+
+  await touchNodeAt(page, tapTargetIdx);
+  await page.evaluate(() => window.__GAME_TEST__!.stepTicks(4));
+  expect((await page.evaluate((i) => window.__GAME_TEST__!.getNodes()[i].connected, tapTargetIdx))).toBe(0);
+
+  // Auto-Crossout setting toggle persists & updates simulation
+  await page.evaluate(() => window.__GAME_TEST__!.openSheet('settings'));
+  await expect(page.locator('#val-auto-crossout')).toHaveText('On');
+  await page.click('#btn-toggle-auto-crossout');
+  await expect(page.locator('#val-auto-crossout')).toHaveText('Off');
+  expect((await page.evaluate(() => window.__GAME_TEST__!.getStoreSnapshot())).settings.autoCrossout).toBe(false);
+  await page.click('#btn-toggle-auto-crossout');
+  await expect(page.locator('#val-auto-crossout')).toHaveText('On');
+  await page.evaluate(() => window.__GAME_TEST__!.openSheet('none'));
+
+  // Hint + Undo + Reset
+  await page.click('#btn-hud-hint');
+  await page.evaluate(() => window.__GAME_TEST__!.stepTicks(6));
+  const afterHintSnap = await page.evaluate(() => window.__GAME_TEST__!.getSnapshot());
+  expect(afterHintSnap.hintCount).toBe(1);
+  expect(afterHintSnap.hintEdge).toBeGreaterThanOrEqual(0);
+  await expect(page.locator('#hud-alert')).toBeVisible();
+
+  await page.click('#btn-hud-reset');
+  await page.evaluate(() => window.__GAME_TEST__!.stepTicks(4));
+  expect((await page.evaluate(() => window.__GAME_TEST__!.getSnapshot())).hintCount).toBe(0);
+  await expect(page.locator('#hud-hinted')).toBeHidden();
+
+  // Solve Level 1 cleanly with real touch taps -> completion modal -> Next Level unlocks Level 2
+  for (let i = 0; i < lv1Nodes.length; i++) {
+    if (!lv1Sol[i]) continue;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const mark = await page.evaluate((idx) => window.__GAME_TEST__!.getNodes()[idx].connected, i);
+      if (mark === 2) break;
+      await touchNodeAt(page, i);
+    }
+  }
+  await page.evaluate(() => window.__GAME_TEST__!.stepTicks(120));
+  expect((await page.evaluate(() => window.__GAME_TEST__!.getSnapshot())).phase).toBe('complete');
+  await expect(page.locator('#sheet-complete')).toBeVisible();
+  await expect(page.locator('#complete-badge')).toContainText('CLEAN SOLVE');
+  await page.waitForTimeout(420);
+  await page.click('#btn-next-level');
+  await page.evaluate(() => window.__GAME_TEST__!.stepTicks(6));
+  expect((await page.evaluate(() => window.__GAME_TEST__!.getSnapshot())).levelIndex).toBe(1);
+
+  // Verify Tier 2 (Lv 26), Tier 3 (Lv 51), Tier 4 (Lv 76), and Daily (20261211)
+  for (const [lvlIdx, minGrid] of [
+    [25, 9],
+    [50, 9],
+    [75, 10],
+  ] as const) {
+    const tSnap = await page.evaluate((idx) => {
+      window.__GAME_TEST__!.startLevel(idx);
+      return window.__GAME_TEST__!.stepTicks(6);
+    }, lvlIdx);
+    expect(tSnap.gridCols).toBeGreaterThanOrEqual(minGrid);
+    const props = await page.evaluate(() => window.__GAME_TEST__!.getProps());
+    expect(props.length).toBeGreaterThan(0);
+  }
+  const dSnap = await page.evaluate(() => {
+    window.__GAME_TEST__!.startDaily(20261211);
+    return window.__GAME_TEST__!.stepTicks(6);
+  });
+  expect(dSnap.mode).toBe('daily');
+
+  const mobDiag = await page.evaluate(() => window.__GAME_TEST__!.getRendererDiagnostics());
+  expect(mobDiag?.validationErrors ?? []).toEqual([]);
+  expect(errors).toEqual([]);
+
+  // Desktop viewport (1280x800): Tier 4 framing, right-click ManualCross & keyboard shortcuts
+  const dCtx = await browser.newContext({
+    viewport: { width: 1280, height: 800 },
+    deviceScaleFactor: 1,
+    isMobile: false,
+    hasTouch: false,
+  });
+  const dPage = await dCtx.newPage();
+  const dErrors = attachRuntimeGuards(dPage);
+  await dPage.goto('/');
+  await dPage.waitForFunction(() => Boolean(window.__GAME_TEST__), null, { timeout: 25_000 });
+  await dPage.evaluate(async () => {
+    await window.__GAME_TEST__!.selectGame('chambers');
+    window.__GAME_TEST__!.startLevel(75);
+    await window.__GAME_TEST__!.stepTicks(6);
+  });
+  const chDeskPng = await dPage.screenshot({ path: testInfo.outputPath('chambers-desktop.png') });
+  expect(analyzePngPixels(chDeskPng).contrastP95P05).toBeGreaterThan(0.15);
+
+  const deskCell = await dPage.evaluate(() => {
+    const nd = window.__GAME_TEST__!.getNodes().find((n) => n.kind === 0)!;
+    const r = document.getElementById('game-canvas')!.getBoundingClientRect();
+    return { index: nd.index, wx: nd.wx, wz: nd.wz, left: r.left, top: r.top, width: r.width, height: r.height };
+  });
+  const dProj = projectWorldToScreen(deskCell.wx, 0.04, deskCell.wz, deskCell.width / deskCell.height);
+  const rx = deskCell.left + dProj.screenX * deskCell.width;
+  const ry = deskCell.top + dProj.screenY * deskCell.height;
+  await dPage.mouse.click(rx, ry, { button: 'right' });
+  expect((await dPage.evaluate((i) => window.__GAME_TEST__!.getNodes()[i].connected, deskCell.index))).toBe(1);
+  await dPage.mouse.click(rx, ry, { button: 'right' });
+  expect((await dPage.evaluate((i) => window.__GAME_TEST__!.getNodes()[i].connected, deskCell.index))).toBe(0);
+
+  await dPage.keyboard.press('h');
+  expect((await dPage.evaluate(() => window.__GAME_TEST__!.getSnapshot())).hintCount).toBe(1);
+  await dPage.keyboard.press('r');
+  expect((await dPage.evaluate(() => window.__GAME_TEST__!.getSnapshot())).hintCount).toBe(0);
+
+  expect(dErrors).toEqual([]);
+  await dCtx.close();
+});
+

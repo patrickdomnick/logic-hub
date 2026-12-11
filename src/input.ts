@@ -56,7 +56,10 @@ export function attachGameInputHandlers(deps: InputHandlersDeps): void {
     const sim = deps.getSim();
 
     if (dragPointerId === e.pointerId && draggingNode) {
-      sim.updateDrag(hit.wx, hit.wz);
+      if (sim.updateDrag(hit.wx, hit.wz) >= 0) {
+        const snap = deps.runSimStep(0);
+        deps.persistActiveRun(snap);
+      }
       deps.markDirty();
       return;
     }

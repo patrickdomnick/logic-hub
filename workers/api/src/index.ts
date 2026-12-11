@@ -5,7 +5,7 @@ export interface Env {
   MIN_APP_VERSION?: string;
 }
 
-const KNOWN_GAMES = new Set(['bridges']);
+const KNOWN_GAMES = new Set(['bridges', 'chambers']);
 const BOARD_KEY_RE = /^(?:level:(?:0|[1-9]\d{0,5})|daily:20[2-9][0-9](?:0[1-9]|1[0-2])(?:0[1-9]|[12][0-9]|3[01]))$/;
 const AVATAR_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const SYNC_CODE_RE = /^LH-[A-Z2-9]{4}-[A-Z2-9]{2}$/;

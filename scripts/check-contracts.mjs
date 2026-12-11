@@ -21,10 +21,34 @@ function extractConst(src, name) {
 }
 
 // 1. Go <-> TypeScript <-> WGSL SceneData Float Count ABI Parity (per game plugin)
+const commonWgsl = readText('src/renderer/common.wgsl');
 const bridgesTypes = readText('sim/games/bridges/types.go');
 const bridgesIndex = readText('src/games/bridges/index.ts');
-const commonWgsl = readText('src/renderer/common.wgsl');
 const bridgesWgsl = readText('src/games/bridges/shader.wgsl');
+
+function checkWgslStructFloats(wgslSrc, relPath, expectedFloats, structPattern) {
+  const structMatch = wgslSrc.match(/struct\s+SceneData\s*\{([\s\S]*?)\};/);
+  if (!structMatch) {
+    errors.push(`ABI check failed: struct SceneData not found in ${relPath}.`);
+    return;
+  }
+  let wgslFloats = 0;
+  for (const rawLine of structMatch[1].split('\n')) {
+    const line = rawLine.replace(/\/\/.*$/, '').trim();
+    if (!line) continue;
+    if (/:\s*vec4<f32>/.test(line)) {
+      wgslFloats += 4;
+    } else {
+      const arrVec4 = line.match(/:\s*array<vec4<f32>,\s*(\d+)>/);
+      const arrStruct = line.match(structPattern);
+      if (arrVec4) wgslFloats += 4 * Number(arrVec4[1]);
+      else if (arrStruct) wgslFloats += 8 * Number(arrStruct[1]);
+    }
+  }
+  if (wgslFloats !== expectedFloats) {
+    errors.push(`ABI mismatch: Go/TS expects ${expectedFloats} floats, ${relPath} SceneData sums to ${wgslFloats}.`);
+  }
+}
 
 const goHeader = extractConst(bridgesTypes, 'SceneHeaderFloats');
 const goMaxNodes = extractConst(bridgesTypes, 'MaxNodes');
@@ -39,28 +63,25 @@ if ([goHeader, goMaxNodes, goMaxEdges, goMaxProps].some((v) => v === null)) {
   if (tsFloats !== goSceneFloats) {
     errors.push(`ABI mismatch: sim/games/bridges/types.go packs ${goSceneFloats} floats, src/games/bridges/index.ts declares ${tsFloats}.`);
   }
+  checkWgslStructFloats(bridgesWgsl, 'src/games/bridges/shader.wgsl', goSceneFloats, /:\s*array<(?:NodeItem|EdgeItem|PropItem),\s*(\d+)>/);
+}
 
-  const structMatch = bridgesWgsl.match(/struct\s+SceneData\s*\{([\s\S]*?)\};/);
-  if (!structMatch) {
-    errors.push('ABI check failed: struct SceneData not found in src/games/bridges/shader.wgsl.');
-  } else {
-    let wgslFloats = 0;
-    for (const rawLine of structMatch[1].split('\n')) {
-      const line = rawLine.replace(/\/\/.*$/, '').trim();
-      if (!line) continue;
-      if (/:\s*vec4<f32>/.test(line)) {
-        wgslFloats += 4;
-      } else {
-        const arrVec4 = line.match(/:\s*array<vec4<f32>,\s*(\d+)>/);
-        const arrStruct = line.match(/:\s*array<(?:NodeItem|EdgeItem|PropItem),\s*(\d+)>/);
-        if (arrVec4) wgslFloats += 4 * Number(arrVec4[1]);
-        else if (arrStruct) wgslFloats += 8 * Number(arrStruct[1]);
-      }
-    }
-    if (wgslFloats !== goSceneFloats) {
-      errors.push(`ABI mismatch: sim/games/bridges/types.go packs ${goSceneFloats} floats, src/games/bridges/shader.wgsl SceneData sums to ${wgslFloats}.`);
-    }
+const chambersTypes = readText('sim/games/chambers/types.go');
+const chambersIndex = readText('src/games/chambers/index.ts');
+const chambersWgsl = readText('src/games/chambers/shader.wgsl');
+const chHeader = extractConst(chambersTypes, 'SceneHeaderFloats');
+const chMaxRooms = extractConst(chambersTypes, 'MaxRooms');
+const chMaxGridDim = extractConst(chambersTypes, 'MaxGridDim');
+const chMaxCells = chMaxGridDim !== null ? chMaxGridDim * chMaxGridDim : null;
+if ([chHeader, chMaxRooms, chMaxCells].some((v) => v === null)) {
+  errors.push('ABI check failed: missing Go scene layout constants in sim/games/chambers/types.go.');
+} else {
+  const chSceneFloats = chHeader + 6 * 4 + 6 * 4 + chMaxRooms * 4 + chMaxCells * 8;
+  const chTsFloats = extractConst(chambersIndex, 'CHAMBERS_SCENE_FLOATS');
+  if (chTsFloats !== chSceneFloats) {
+    errors.push(`ABI mismatch: sim/games/chambers/types.go packs ${chSceneFloats} floats, src/games/chambers/index.ts declares ${chTsFloats}.`);
   }
+  checkWgslStructFloats(chambersWgsl, 'src/games/chambers/shader.wgsl', chSceneFloats, /:\s*array<CellItem,\s*(\d+)>/);
 }
 
 // 2. WGSL Reserved Keywords & Color-Space Pitfall Guard (common.wgsl + every game shader.wgsl)
@@ -71,10 +92,14 @@ const reservedKeywords = [
 ];
 
 const wgslFiles = ['src/renderer/common.wgsl'];
+const gameShaderFiles = [];
 for (const entry of fs.readdirSync(path.join(ROOT, 'src/games'), { withFileTypes: true })) {
   if (entry.isDirectory()) {
     const p = path.join('src/games', entry.name, 'shader.wgsl');
-    if (fs.existsSync(path.join(ROOT, p))) wgslFiles.push(p);
+    if (fs.existsSync(path.join(ROOT, p))) {
+      wgslFiles.push(p);
+      gameShaderFiles.push(p);
+    }
   }
 }
 
@@ -89,11 +114,17 @@ for (const relPath of wgslFiles) {
 }
 
 const combinedCommon = commonWgsl.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
-if (!/fn\s+toLinear\s*\(/.test(combinedCommon) || !/toLinear\s*\(/.test(bridgesWgsl)) {
-  errors.push('Shader check failed: toLinear() must be defined in common.wgsl and applied in game shader.wgsl.');
+if (!/fn\s+toLinear\s*\(/.test(combinedCommon)) {
+  errors.push('Shader check failed: toLinear() must be defined in common.wgsl.');
 }
-if (!/sqrt\s*\(/.test(combinedCommon) && !/sqrt\s*\(/.test(bridgesWgsl)) {
-  errors.push('Shader check failed: final sqrt() gamma encode missing in WGSL.');
+for (const shaderRel of gameShaderFiles) {
+  const sSrc = readText(shaderRel);
+  if (!/toLinear\s*\(/.test(sSrc)) {
+    errors.push(`Shader check failed: toLinear() must be applied in ${shaderRel}.`);
+  }
+  if (!/sqrt\s*\(/.test(combinedCommon) && !/sqrt\s*\(/.test(sSrc)) {
+    errors.push(`Shader check failed: final sqrt() gamma encode missing in ${shaderRel}.`);
+  }
 }
 
 // 3. Zero Visual Spoiler Guard (no solver or SolutionCount in any render_sync.go)
@@ -102,8 +133,8 @@ for (const entry of fs.readdirSync(path.join(ROOT, 'sim/games'), { withFileTypes
   const rsPath = path.join('sim/games', entry.name, 'render_sync.go');
   if (!fs.existsSync(path.join(ROOT, rsPath))) continue;
   const rsSrc = readText(rsPath);
-  if (/SolveHashi|CountSolutions|SolveFromPartial|SolutionCount/.test(rsSrc)) {
-    errors.push(`Spoiler guard failed: ${rsPath} must never invoke solver or expose SolutionCount.`);
+  if (/SolveHashi|CountSolutions|SolveFromPartial|SolutionCount|DeduceSolve|FindAlternateSolution|ComputeNextHint|\.Solution/.test(rsSrc)) {
+    errors.push(`Spoiler guard failed: ${rsPath} must never invoke solver or expose Solution fields.`);
   }
 }
 
@@ -119,8 +150,10 @@ for (const asset of ['./manifest.webmanifest', './icon.svg', './apple-touch-icon
   }
 }
 const swJs = readText('public/sw.js');
-if (!swJs.includes("'./games/bridges.wasm'") && !swJs.includes('"./games/bridges.wasm"')) {
-  errors.push('Portability check failed: public/sw.js must precache "./games/bridges.wasm".');
+for (const wasmAsset of ['./games/bridges.wasm', './games/chambers.wasm']) {
+  if (!swJs.includes(`'${wasmAsset}'`) && !swJs.includes(`"${wasmAsset}"`)) {
+    errors.push(`Portability check failed: public/sw.js must precache "${wasmAsset}".`);
+  }
 }
 
 // 5. i18n Locale Key Parity
@@ -144,12 +177,18 @@ if (!enMatch) {
   }
 }
 
-// 6. Curated Seed Count Parity (100 curated seeds)
-const curatedCount = extractConst(bridgesTypes, 'CuratedCount');
-const seedsGo = readText('sim/games/bridges/seeds.go');
-const seedEntries = Array.from(seedsGo.matchAll(/\{Cols:\s*\d+/g));
-if (curatedCount !== 100 || seedEntries.length !== curatedCount) {
-  errors.push(`Seed parity failed: CuratedCount=${curatedCount}, seeds.go has ${seedEntries.length} curated entries.`);
+// 6. Curated Seed Count Parity (100 curated seeds per game)
+const seedChecks = [
+  { game: 'bridges', typesSrc: bridgesTypes, seedsPath: 'sim/games/bridges/seeds.go', pattern: /\{Cols:\s*\d+/g },
+  { game: 'chambers', typesSrc: chambersTypes, seedsPath: 'sim/games/chambers/seeds.go', pattern: /\{GridN:\s*\d+/g },
+];
+for (const sc of seedChecks) {
+  const curatedCount = extractConst(sc.typesSrc, 'CuratedCount');
+  const seedsGo = readText(sc.seedsPath);
+  const seedEntries = Array.from(seedsGo.matchAll(sc.pattern));
+  if (curatedCount !== 100 || seedEntries.length !== curatedCount) {
+    errors.push(`Seed parity failed (${sc.game}): CuratedCount=${curatedCount}, ${sc.seedsPath} has ${seedEntries.length} curated entries.`);
+  }
 }
 
 // 7. Release Please Cross-File Version Parity

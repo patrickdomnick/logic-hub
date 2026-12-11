@@ -16,6 +16,15 @@ export const BRIDGES_PLUGIN: GamePlugin = {
     'game.bridges.rule4',
     'game.bridges.rule5',
   ],
+  alertKeys: {
+    1: 'alert.crossing',
+    2: 'alert.capacity',
+    3: 'alert.disconnected',
+  },
+  hintKeys: {
+    1: 'hint.added',
+    2: 'hint.removed',
+  },
   wasmUrl: './games/bridges.wasm',
   shaderCode: `${commonWgsl}\n${bridgesWgsl}`,
   sceneFloats: BRIDGES_SCENE_FLOATS,

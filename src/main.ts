@@ -145,6 +145,7 @@ async function boot(): Promise<void> {
     const hour = store.settings.solarAuto ? getLocalSolarHours() : store.settings.solarHour;
     sim.setTimeOfDayHours(hour);
     sim.setTheme(store.settings.themeIdx);
+    sim.setOption(1, store.settings.autoCrossout ? 1 : 0);
     gpu.resize(store.settings.batterySaver ? 1.25 : 2.0);
     markDirty();
   };
@@ -159,7 +160,7 @@ async function boot(): Promise<void> {
     if (snap.phase === 'complete') {
       setActiveRun(store, activePlugin.id, null);
     } else {
-      const edgeCounts = sim.getEdges().map((e) => e.count);
+      const edgeCounts = sim.getSaveValues();
       setActiveRun(store, activePlugin.id, {
         mode: snap.mode,
         levelIndex: snap.levelIndex,
@@ -184,20 +185,25 @@ async function boot(): Promise<void> {
 
     const alertEl = byId('hud-alert');
     let alertText = '';
-    if (snap.alertKind === 1) alertText = t('alert.crossing');
-    else if (snap.alertKind === 2) alertText = t('alert.capacity');
-    else if (snap.alertKind === 3) alertText = t('alert.disconnected');
-    else if (snap.hintEdge >= 0 && snap.hintAction === 1) alertText = t('hint.added');
-    else if (snap.hintEdge >= 0 && snap.hintAction === 2) alertText = t('hint.removed');
+    const alertKey = activePlugin.alertKeys[snap.alertKind];
+    if (alertKey) {
+      alertText = t(alertKey);
+    } else if (snap.hintEdge >= 0) {
+      const hintKey = activePlugin.hintKeys[snap.hintAction];
+      if (hintKey) alertText = t(hintKey);
+    }
 
     alertEl.textContent = alertText;
     alertEl.hidden = alertText.length === 0;
   };
 
+  const isNodeSatisfied = (nd: { target: number; connected: number }): boolean =>
+    activePlugin.id === 'chambers' ? nd.connected === 2 : nd.target > 0 && nd.connected === nd.target;
+
   const syncSatisfiedBaseline = (): void => {
     prevSatisfiedNodes.clear();
     for (const nd of sim.getNodes()) {
-      if (nd.target > 0 && nd.connected === nd.target) {
+      if (isNodeSatisfied(nd)) {
         prevSatisfiedNodes.add(nd.index);
       }
     }
@@ -209,7 +215,7 @@ async function boot(): Promise<void> {
     const fxLayer = byId('fx-layer');
     const aspect = rect.width / Math.max(1, rect.height);
     for (const nd of nodes) {
-      const sat = nd.target > 0 && nd.connected === nd.target;
+      const sat = isNodeSatisfied(nd);
       const wasSat = prevSatisfiedNodes.has(nd.index);
       if (sat && !wasSat) {
         prevSatisfiedNodes.add(nd.index);
@@ -324,6 +330,7 @@ async function boot(): Promise<void> {
     applySolarAndTheme();
     const snap = sim.getSnapshot();
     sound.resetSyncBaseline(snap.audio);
+    syncSatisfiedBaseline();
     renderHud(snap);
     persistActiveRun(snap);
     sheets.setSheet('none');
@@ -336,6 +343,7 @@ async function boot(): Promise<void> {
     applySolarAndTheme();
     const snap = sim.getSnapshot();
     sound.resetSyncBaseline(snap.audio);
+    syncSatisfiedBaseline();
     renderHud(snap);
     persistActiveRun(snap);
     sheets.setSheet('none');
@@ -346,6 +354,7 @@ async function boot(): Promise<void> {
     sim.restart();
     const snap = sim.getSnapshot();
     sound.resetSyncBaseline(snap.audio);
+    syncSatisfiedBaseline();
     renderHud(snap);
     persistActiveRun(snap);
     markDirty();
@@ -483,6 +492,7 @@ async function boot(): Promise<void> {
       applySolarAndTheme();
       const snap = sim.getSnapshot();
       sound.resetSyncBaseline(snap.audio);
+      syncSatisfiedBaseline();
       renderHud(snap);
       persistActiveRun(snap);
       sheets.setSheet('none');
@@ -495,6 +505,7 @@ async function boot(): Promise<void> {
       applySolarAndTheme();
       const snap = sim.getSnapshot();
       sound.resetSyncBaseline(snap.audio);
+      syncSatisfiedBaseline();
       renderHud(snap);
       persistActiveRun(snap);
       sheets.setSheet('none');
@@ -505,6 +516,7 @@ async function boot(): Promise<void> {
       applySolarAndTheme();
       const snap = sim.getSnapshot();
       sound.resetSyncBaseline(snap.audio);
+      syncSatisfiedBaseline();
       renderHud(snap);
       persistActiveRun(snap);
       sheets.setSheet('none');
