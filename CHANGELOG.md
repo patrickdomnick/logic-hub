@@ -1,3 +1,13 @@
 # Changelog
 
+## [0.2.0](https://github.com/patrickdomnick/logic-hub/compare/v0.1.0...v0.2.0) (2026-12-11)
+
+
+### Features
+
+* initialize Logic Hub multi-game platform with Bridges and hint-free leaderboards ([#1](https://github.com/patrickdomnick/logic-hub/issues/1)) ([ec99c82](https://github.com/patrickdomnick/logic-hub/commit/ec99c827cdd270dc20b5af4dab6f0fcbcfcf4465))
+* polish Bridges raytracer, audio/haptics UX, and deployment config ([#2](https://github.com/patrickdomnick/logic-hub/issues/2)) ([d402e64](https://github.com/patrickdomnick/logic-hub/commit/d402e64d442fa4ce6358d286abacd2ba378d0d92))
+
+## Changelog
+
 All notable changes to this project will be documented automatically by [Release Please](https://github.com/googleapis/release-please) from Conventional Commits on `main`.
