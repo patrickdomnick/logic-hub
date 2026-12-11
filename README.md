@@ -1,31 +1,24 @@
-# WebGPU + TinyGo WASM PWA Game Template
+# Logic Hub
 
-A production-grade, **mobile-first, Apple-first** (plus Android & Desktop) starter repository for real-time **WebGPU raytraced** games powered by **TinyGo WebAssembly**, **Cloudflare Workers + D1**, full CI/CD, observability, and AI-agent workflows.
+A **100% chill, zero-pressure** collection of tactile **WebGPU raytraced** logic puzzles powered by **TinyGo WebAssembly**, shared across iPhone/iPad/macOS Safari PWAs, Android, and Desktop browsers.
 
-> **Out-of-the-box playable starter (`Prism Pulse`)**: includes a tiny 3×3 / 4×4 raytraced crystal-resonance puzzle with deterministic Daily challenges, Endless Random boards, a GF(2) optimal Hint solver, procedural Web Audio, haptics, and autonomous Playwright WebGPU E2E tests — ready to run on day 1 and trivial to swap out for your own game.
+## Design Principles
 
-## What Is Included
+- **Zero Pressure**: No countdown timers, move limits, or star ratings — just pure logical deduction with unlimited Undo, Reset, and an opt-in solver-backed **Hint** so you never get stuck.
+- **Same Seeds for Everyone**: Every game generates boards from a shared deterministic seed stream. Levels **1–100** use handpicked, solver-verified seeds sorted in ascending difficulty, followed by an endless deterministic sequence (**101+**) and a shared UTC **Daily Puzzle**.
+- **Hint-Free Leaderboards**: Two separate per-game leaderboards track **Levels Progress** and **Daily Completed**. Completions assisted by Hints still unlock the next level cleanly, while clean (zero-hint) clears count toward leaderboard rankings.
+- **Unified Tactile Feel**: Shared 4 raytraced material palettes, 24-hour real-world solar lighting drift, procedural Web Audio + haptics, direct zero-tap resume, and a true **0-FPS idle loop** when animations settle.
 
-- **Platform & PWA Shell (`src/`, `public/`)**:
-  - Apple-first standalone PWA (`viewport-fit=cover`, Dynamic Island & Home Indicator safe areas, `100dvh`, zero scroll/overscroll/selection) + adaptive full-bleed framing for Android, tablets, and Desktop.
-  - Touch + mouse + keyboard shortcuts (`U` / `Ctrl+Z` Undo, `H` Hint, `R` Restart, `Esc` Menu).
-  - Atomic Service Worker (`public/sw.js`) with 3s lie-fi timeout, `updateViaCache: 'none'`, `version.json` probe, and 1-tap in-app update banner (never reloads mid-game).
-  - Cross-platform install UX (`beforeinstallprompt` on Android/Chrome/Edge, Safari iOS & macOS install hints).
-  - Battery Saver mode (dynamic DPR cap), true **0-FPS event-driven idle loop**, and automatic WebGPU `device.lost` recovery.
-- **Compute / Render Split (`sim/` + `src/renderer/`)**:
-  - Deterministic pure-Go simulation compiled via TinyGo (`-target=wasip1 -buildmode=c-shared`, ~31 KB raw WASM) with zero per-frame allocations in `Step(dt)`.
-  - WebGPU WGSL raytracer with linear-space lighting (`toLinear` → single `sqrt`), 24-hour real-time solar lighting drift, 4 visual themes, and zero resting spoiler flags.
-- **Zero-Asset Audio, Haptics & i18n (`src/audio/`, `src/i18n.ts`)**:
-  - Procedural pentatonic Web Audio soundscape with iOS `navigator.audioSession.type = 'playback'`, `'interrupted'` recovery, and CoreAudio route healing.
-  - Android `navigator.vibrate` + iOS Safari `checkbox[switch]` Taptic Engine hook.
-  - Typed i18n dictionary + language switcher + contract key-parity check.
-- **Zero-Cost Edge Backend & Tracing (`workers/api/`)**:
-  - Cloudflare Worker + D1 SQLite: anonymous-first 256-bit device tokens (SHA-256 hashed), single-use expiring Sync Codes (`PP-XXXX-XX`), offline score Outbox, per-board `level_bounds` anti-cheat, trusted `/api/time`, `/api/health`.
-  - End-to-end `X-Request-Id` tracing + `[observability.traces]` (`head_sampling_rate = 1`) + crash & feedback → GitHub Issues daily sync + `pnpm api:inspect` read-only CLI + 6-hour health monitor + nightly player stats badges.
-- **CI/CD, Security & AI Ergonomics (`.github/`, `AGENTS.md`, `scripts/`)**:
-  - Fail-fast `<100ms` contract guard (`pnpm check:contracts`), Go unit tests, `govulncheck` Go vulnerability scanner, `pnpm audit`, Node `node:sqlite` Worker tests, CodeQL (Go + TS/JS), Playwright SwiftShader WebGPU E2E (mobile + desktop), plus `pnpm playtest:ai` autonomous playtest & feedback report generator.
-  - Conventional Commits guard, Release Please automated versioning/changelogs, Dependabot with 7-day cooldown & CI-gated minor/patch auto-merge.
-  - Token-efficient `AGENTS.md`, `docs/REPO_MAP.md`, living specs, ADRs, and `.agents/skills/`.
+## Included Games
+
+1. **Bridges (`bridges`)**: Connect island stations (`1..8`) with single or twin orthogonal bridges into one connected network, spiced with **Roadblocks** (severing sightlines) and **Overpasses** (elevated crossing arches).
+
+## Architecture
+
+- `sim/core/` — Shared Go simulation core (solar lighting, 4 palettes, deterministic RNG, shared `State` ABI).
+- `sim/games/<id>/` — Self-contained game simulations compiled via TinyGo into isolated `public/games/<id>.wasm` modules (`<= 250 KB` budget each).
+- `src/renderer/common.wgsl` + `src/games/<id>/shader.wgsl` — Shared WGSL camera/lighting prelude + self-contained per-game raytracers.
+- `workers/api/` — Cloudflare Workers + D1 backend for cross-device progress sync (`LH-XXXX-XX`), hint-free leaderboards, UTC daily clock, feedback, and error telemetry.
 
 ## Quickstart
 
@@ -37,11 +30,8 @@ pnpm --dir workers/api install
 # 2. Run full verification (contracts + Go + Worker SQLite + WASM + Vite + Playwright WebGPU E2E)
 pnpm verify
 
-# 3. Run autonomous AI playtest & generate feedback report (`test-results/ai-playtest-report.md`)
-pnpm playtest:ai
-
-# 4. Start hot-reloading dev server (auto-rebuilds Go WASM + Vite HMR on :5173)
+# 3. Start hot-reloading dev server (auto-rebuilds Go WASM + Vite HMR on :5173)
 pnpm dev
 ```
 
-See [`SETUP.md`](SETUP.md) for customizing identifiers, enabling GitHub Pages, and connecting Cloudflare Workers + D1 in 3 minutes.
+See [`SETUP.md`](SETUP.md) for configuring Cloudflare Workers + D1 and adding future games.

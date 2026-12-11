@@ -13,7 +13,7 @@ const PKG_VERSION = (() => {
 })();
 
 /**
- * Automatically recompiles TinyGo WASM (sim/*.go -> public/game.wasm) and
+ * Automatically recompiles TinyGo WASM (sim Go sources -> public/games/ wasm files) and
  * triggers a live browser hot-reload whenever simulation Go sources change during `pnpm dev`.
  */
 function watchSimWasmPlugin(): Plugin {

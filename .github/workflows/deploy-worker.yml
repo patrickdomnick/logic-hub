@@ -7,12 +7,6 @@ on:
       - 'workers/api/**'
       - '.github/workflows/deploy-worker.yml'
   workflow_dispatch:
-    inputs:
-      force_seed_bounds:
-        description: 'Force re-execution of workers/api/seed-bounds.sql'
-        required: false
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -67,38 +61,15 @@ jobs:
             echo "configured=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Detect changed D1 seed files
-        id: seed-check
-        if: steps.cf-check.outputs.configured == 'true'
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          BEFORE_SHA: ${{ github.event.before }}
-          AFTER_SHA: ${{ github.sha }}
-          FORCE_BOUNDS: ${{ inputs.force_seed_bounds }}
-        run: |
-          BOUNDS_CHANGED="false"
-          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$FORCE_BOUNDS" = "true" ]; then
-            BOUNDS_CHANGED="true"
-          elif [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$BEFORE_SHA^{commit}" 2>/dev/null; then
-            if git diff --name-only "$BEFORE_SHA" "$AFTER_SHA" | grep -qx 'workers/api/seed-bounds.sql'; then
-              BOUNDS_CHANGED="true"
-            fi
-          fi
-          echo "bounds_changed=$BOUNDS_CHANGED" >> "$GITHUB_OUTPUT"
-
-      - name: Apply D1 SQL migrations & sync changed seeds
+      - name: Apply D1 SQL migrations
         if: steps.cf-check.outputs.configured == 'true'
         working-directory: workers/api
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          BOUNDS_CHANGED: ${{ steps.seed-check.outputs.bounds_changed }}
         run: |
           DB_NAME="$(node -e "const fs = require('fs'); const m = fs.readFileSync('wrangler.toml','utf8').match(/database_name\s*=\s*\"([^\"]+)\"/); console.log(m ? m[1] : '');")"
           pnpm exec wrangler d1 migrations apply "$DB_NAME" --remote -y
-          if [ "$BOUNDS_CHANGED" = "true" ]; then
-            pnpm exec wrangler d1 execute "$DB_NAME" --remote --file=seed-bounds.sql -y
-          fi
 
       - name: Deploy Worker to Cloudflare Edge
         if: steps.cf-check.outputs.configured == 'true'

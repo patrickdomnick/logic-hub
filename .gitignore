@@ -5,6 +5,7 @@ node_modules/
 # Build outputs
 dist/
 public/game.wasm
+public/games/*.wasm
 
 # Test artifacts
 test-results/

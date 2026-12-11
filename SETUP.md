@@ -1,92 +1,40 @@
-# Template Customization & Setup Checklist
+# Logic Hub Setup & Extending With New Games
 
-Use this checklist right after clicking **Use this template** on GitHub (or ask your AI agent to run `.agents/skills/init-project/SKILL.md`).
+## 1. Current Project Identifiers
 
----
-
-## 1. Starter Identifiers to Rename for Your Game
-
-| What | Starter Value | Where to Update |
+| What | Value | Where |
 | :--- | :--- | :--- |
-| App Name | `Prism Pulse` | `index.html`, `public/manifest.webmanifest`, `src/i18n.ts`, `README.md` |
-| Package / Repo Slug | `prism-pulse` | `package.json`, `public/sw.js` (`prism-pulse-v0.1.0`), `src/store.ts` (`prism-pulse-store-v1`) |
-| Go Module Path | `prism-pulse/sim` | `sim/go.mod`, `sim/cmd/wasm/main.go`, `sim/cmd/export-bounds/main.go` |
-| Sync Code Prefix | `PP-` (`PP-XXXX-XX`) | `workers/api/src/index.ts`, `src/i18n.ts`, `index.html`, `tests/unit/worker-api.test.mjs` |
-| Worker & D1 Names | `prism-pulse-api`, `prism-pulse-db` | `workers/api/wrangler.toml`, `workers/api/package.json`, `.env.example` |
-| Copyright & URLs | `<Your Name>` / Repo URLs | `LICENSE`, `SECURITY.md`, `docs/release.md` |
-
-After renaming, run `pnpm verify` to verify every contract, unit test, WASM build, and WebGPU E2E test passes.
+| App Name | `Logic Hub` | `index.html`, `public/manifest.webmanifest`, `src/i18n.ts`, `README.md` |
+| Package / Repo Slug | `logic-hub` | `package.json`, `public/sw.js` (`logic-hub-v0.1.0`), `src/store.ts` (`logic-hub-store-v1`) |
+| Go Module Path | `logic-hub/sim` | `sim/go.mod`, `sim/games/*/cmd/wasm/main.go`, `sim/cmd/curate-seeds/main.go` |
+| Sync Code Prefix | `LH-` (`LH-XXXX-XX`) | `workers/api/src/index.ts`, `src/i18n.ts`, `index.html`, `tests/unit/worker-api.test.mjs` |
+| Worker & D1 Names | `logic-hub-api`, `logic-hub-db` | `workers/api/wrangler.toml`, `workers/api/package.json`, `.env.example` |
 
 ---
 
-## 2. Enable GitHub Pages, Release Please & CI Rules (One Command)
+## 2. Adding a New Game Plugin
 
-After creating your repo from this template, run this once with `gh` (replace `OWNER/REPO`):
+Every game in Logic Hub is self-contained while sharing `sim/core/`, `src/renderer/common.wgsl`, palettes, solar lighting, audio, haptics, sequential `1–100` + `101+` + Daily seeding, and hint-free leaderboards:
 
-```bash
-# 1. Allow GitHub Actions to open/approve Release Please & Dependabot Auto-Merge PRs
-gh api -X PUT repos/OWNER/REPO/actions/permissions/workflow -f default_workflow_permissions=read -F can_approve_pull_request_reviews=true
-
-# 2. Enable GitHub Pages (Workflow source) — Deploy to GitHub Pages also passes enablement: true
-gh api -X POST repos/OWNER/REPO/pages -f build_type=workflow
-
-# 3. Require the CI status check on main before PR merges (recommended)
-gh api -X POST repos/OWNER/REPO/rulesets --input - <<'EOF'
-{
-  "name": "Protect main",
-  "target": "branch",
-  "enforcement": "active",
-  "conditions": { "ref_name": { "include": ["~DEFAULT_BRANCH"], "exclude": [] } },
-  "rules": [
-    {
-      "type": "required_status_checks",
-      "parameters": {
-        "strict_required_status_checks_policy": false,
-        "required_status_checks": [{ "context": "Verify Contracts, Go Sim, Worker SQLite, WASM & Vite Build" }]
-      }
-    }
-  ]
-}
-EOF
-```
-
-- Optional custom domain: add `public/CNAME` containing your domain and add it to `workers/api/wrangler.toml` `ALLOWED_ORIGINS`.
+1. Add `sim/games/<id>/` importing `logic-hub/sim/core`, exporting the universal `StateFloats = 32` header + `//go:wasmexport` entrypoints in `sim/games/<id>/cmd/wasm/main.go`.
+2. Add `<id>` to `GAMES` in `scripts/build-wasm.sh` so `pnpm build:wasm` outputs `public/games/<id>.wasm` (`<= 250 KB`), and add `./games/<id>.wasm` to `CORE_PRECACHE_URLS` in `public/sw.js`.
+3. Create `src/games/<id>/shader.wgsl` (appended to `src/renderer/common.wgsl`) and `src/games/<id>/index.ts`, then register the plugin in `src/games/registry.ts`.
+4. Add `<id>` to `KNOWN_GAMES` in `workers/api/src/index.ts` and add i18n keys in `src/i18n.ts`.
+5. Run `pnpm verify` to confirm all contracts, tests, WASM budgets, and WebGPU E2E checks pass.
 
 ---
 
-## 3. Provision Cloudflare Workers + D1 Backend (3 Minutes, \$0/Month)
+## 3. Provision Cloudflare Workers + D1 Backend
 
-Until configured, the app automatically runs in **offline/mock mode** and Cloudflare CI jobs skip remote deploys cleanly.
+Until configured, the app runs seamlessly in **offline/mock mode** using `localStorage`.
 
 1. Create your D1 database:
    ```bash
    cd workers/api
    npx wrangler login
-   npx wrangler d1 create prism-pulse-db
+   npx wrangler d1 create logic-hub-db
    ```
 2. Copy the returned `database_id` into `workers/api/wrangler.toml`.
-3. Add GitHub Actions **Repository Secrets**:
-   - `CLOUDFLARE_API_TOKEN` (`Account → D1: Edit` + `Account → Workers Scripts: Edit`)
-   - `CLOUDFLARE_ACCOUNT_ID`
-4. Deploy manually once or push to `main`:
-   ```bash
-   pnpm api:deploy
-   ```
-5. Set the returned Worker URL in `public/config.json`:
-   ```json
-   "leaderboard": {
-     "mode": "cloudflare",
-     "apiBaseUrl": "https://prism-pulse-api.<your-subdomain>.workers.dev",
-     "requestTimeoutMs": 6000
-   }
-   ```
-   Also set GitHub Actions **Repository Variable** `API_BASE_URL` to the same URL for 6-hour health monitoring.
-
----
-
-## 4. Replace the Starter Game ("Prism Pulse") With Your Game
-
-1. Update `docs/specs/01-game-vision.md` with your mechanics, visual design, and scoring rules.
-2. Replace rules & generator in `sim/` (`gameplay.go`, `generator.go`, `solver.go`), keeping `Engine.Scene`, `Engine.State`, and zero-alloc `Step(dt)` intact.
-3. Update `src/renderer/raytrace.wgsl` (`SceneData`) and `src/main.ts` (`SCENE_BUFFER_BYTES`) to match `sim.SceneFloats`, then run `pnpm check:contracts`.
-4. Regenerate D1 anti-cheat bounds (`cd sim && go run ./cmd/export-bounds > ../workers/api/seed-bounds.sql`) and update `tests/e2e/playtest.spec.ts` to play your new loop.
+3. Add GitHub Actions **Repository Secrets**: `CLOUDFLARE_API_TOKEN` (`Account → D1: Edit` + `Account → Workers Scripts: Edit`) and `CLOUDFLARE_ACCOUNT_ID`.
+4. Deploy: `pnpm api:deploy`.
+5. Set the Worker URL in `public/config.json` (`"mode": "cloudflare"`, `"apiBaseUrl": "https://logic-hub-api.<your-subdomain>.workers.dev"`) and set GitHub Actions variable `API_BASE_URL`.

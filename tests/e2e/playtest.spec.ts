@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { projectWorldToScreen } from '../../src/camera';
 import { analyzePngPixels, diffPngPct } from './pixel-audit';
+import { solvePublicBoard } from './solve-public';
 
 function attachRuntimeGuards(page: Page) {
   const errors: string[] = [];
@@ -14,7 +15,34 @@ function attachRuntimeGuards(page: Page) {
   return errors;
 }
 
-test('Mobile iPhone 16 portrait: PWA assets, real touch raycast, pixel audit, 0-FPS idle & sheets', async ({ page, request }, testInfo) => {
+async function touchNodeAt(page: Page, nodeIdx: number): Promise<void> {
+  const info = await page.evaluate((idx) => {
+    const n = window.__GAME_TEST__!.getNodes()[idx];
+    const rect = document.getElementById('game-canvas')!.getBoundingClientRect();
+    return { wx: n.wx, wy: n.wy, wz: n.wz, left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+  }, nodeIdx);
+  const proj = projectWorldToScreen(info.wx, info.wy, info.wz, info.width / info.height);
+  await page.touchscreen.tap(info.left + proj.screenX * info.width, info.top + proj.screenY * info.height);
+}
+
+async function solveBoardWithRealTaps(page: Page): Promise<void> {
+  const { nodes, edges, props } = await page.evaluate(() => ({
+    nodes: window.__GAME_TEST__!.getNodes(),
+    edges: window.__GAME_TEST__!.getEdges(),
+    props: window.__GAME_TEST__!.getProps(),
+  }));
+  const sol = solvePublicBoard(nodes, edges, props);
+  for (let ei = 0; ei < edges.length; ei++) {
+    const needed = sol[ei];
+    const current = edges[ei].count;
+    for (let k = current; k < needed; k++) {
+      await touchNodeAt(page, edges[ei].a);
+      await touchNodeAt(page, edges[ei].b);
+    }
+  }
+}
+
+test('Mobile iPhone 16 portrait: direct resume, PWA assets, touch raycast, 0-FPS idle, hint-free leaderboards & sheets', async ({ page, request }, testInfo) => {
   const errors = attachRuntimeGuards(page);
 
   for (const asset of [
@@ -25,20 +53,33 @@ test('Mobile iPhone 16 portrait: PWA assets, real touch raycast, pixel audit, 0-
     '/icon.svg',
     '/config.json',
     '/version.json',
+    '/games/bridges.wasm',
   ]) {
     expect((await request.get(asset)).status(), `Asset ${asset} status`).toBe(200);
   }
 
   await page.goto('/');
   await page.waitForFunction(() => Boolean(window.__GAME_TEST__), null, { timeout: 25_000 });
+  await page.evaluate(() => window.__GAME_TEST__!.stepTicks(6));
 
-  await page.evaluate(() => window.__GAME_TEST__!.stepTicks(4));
-  await page.screenshot({ path: testInfo.outputPath('start-menu.png') });
+  // Direct zero-tap resume straight onto Level 1
+  const bootState = await page.evaluate(() => ({
+    screen: window.__GAME_TEST__!.getScreen(),
+    snap: window.__GAME_TEST__!.getSnapshot(),
+  }));
+  expect(bootState.screen).toBe('none');
+  expect(bootState.snap.mode).toBe('sequence');
+  expect(bootState.snap.levelIndex).toBe(0);
 
-  // Verify zero overflow and accessible mobile touch targets on visible Start Menu buttons
+  const beforeTapPng = await page.screenshot({ path: testInfo.outputPath('gameplay-mobile.png') });
+  const beforeMetrics = analyzePngPixels(beforeTapPng);
+  expect(beforeMetrics.contrastP95P05).toBeGreaterThan(0.15);
+  expect(beforeMetrics.meanSaturation).toBeGreaterThan(0.05);
+
+  // Zero overflow and accessible touch target sizes on HUD buttons
   const layoutCheck = await page.evaluate(() => {
     const doc = document.documentElement;
-    const btns = Array.from(document.querySelectorAll('#sheet-menu button'))
+    const btns = Array.from(document.querySelectorAll('#hud-bar button, #hud-actions button'))
       .filter((b) => !(b as HTMLElement).hidden && window.getComputedStyle(b).display !== 'none')
       .map((b) => {
         const r = b.getBoundingClientRect();
@@ -53,60 +94,76 @@ test('Mobile iPhone 16 portrait: PWA assets, real touch raycast, pixel audit, 0-
   expect(layoutCheck.overflowX).toBeLessThanOrEqual(1);
   expect(layoutCheck.overflowY).toBeLessThanOrEqual(1);
   for (const b of layoutCheck.btns) {
-    expect(b.height, `Button ${b.id} touch target height`).toBeGreaterThanOrEqual(34);
+    expect(b.height, `HUD button ${b.id} height`).toBeGreaterThanOrEqual(36);
   }
 
-  // Start Campaign Level 1 via real UI tap
-  await page.click('#btn-play-campaign');
-  await page.evaluate(() => window.__GAME_TEST__!.stepTicks(6));
-  const beforeTapPng = await page.screenshot({ path: testInfo.outputPath('gameplay-mobile.png') });
-  const beforeMetrics = analyzePngPixels(beforeTapPng);
-  expect(beforeMetrics.contrastP95P05).toBeGreaterThan(0.15);
-  expect(beforeMetrics.meanSaturation).toBeGreaterThan(0.05);
-
-  // Real touch raycast tap using camera.ts projection -> touchscreen.tap
-  const hintCell = await page.evaluate(() => window.__GAME_TEST__!.hint());
-  expect(hintCell).toBeGreaterThanOrEqual(0);
-  const tapCoords = await page.evaluate((idx) => {
-    const c = window.__GAME_TEST__!.getCells()[idx];
-    const rect = document.getElementById('game-canvas')!.getBoundingClientRect();
-    return { wx: c.wx, wy: c.wy, wz: c.wz, left: rect.left, top: rect.top, width: rect.width, height: rect.height };
-  }, hintCell);
-  const proj = projectWorldToScreen(tapCoords.wx, tapCoords.wy, tapCoords.wz, tapCoords.width / tapCoords.height);
-  await page.touchscreen.tap(tapCoords.left + proj.screenX * tapCoords.width, tapCoords.top + proj.screenY * tapCoords.height);
+  // Real camera-projected touch taps on two connected stations
+  const firstEdge = await page.evaluate(() => window.__GAME_TEST__!.getEdges()[0]);
+  await touchNodeAt(page, firstEdge.a);
+  await touchNodeAt(page, firstEdge.b);
   await page.evaluate(() => window.__GAME_TEST__!.stepTicks(10));
 
   const afterTapPng = await page.screenshot();
-  expect(diffPngPct(beforeTapPng, afterTapPng)).toBeGreaterThan(0.3);
-  expect((await page.evaluate(() => window.__GAME_TEST__!.getSnapshot())).moves).toBe(1);
+  expect(diffPngPct(beforeTapPng, afterTapPng)).toBeGreaterThan(0.2);
+  expect((await page.evaluate(() => window.__GAME_TEST__!.getSnapshot())).activeEdges).toBeGreaterThan(0);
 
-  // Undo & verify Hint pulse settles to 0-FPS idle after 4s
-  await page.evaluate(() => window.__GAME_TEST__!.undo());
-  await page.evaluate(() => window.__GAME_TEST__!.hint());
+  // Undo & Hint pulse settles cleanly to true 0-FPS idle after 4s
+  await page.click('#btn-hud-undo');
+  expect((await page.evaluate(() => window.__GAME_TEST__!.getSnapshot())).activeEdges).toBe(0);
+  await page.click('#btn-hud-hint');
   const settledHintSnap = await page.evaluate(() => window.__GAME_TEST__!.stepTicks(240));
   expect(settledHintSnap.isSettled).toBe(true);
+  expect(settledHintSnap.hintCount).toBe(1);
 
   const framesBeforeIdle = await page.evaluate(() => window.__GAME_TEST__!.getRendererDiagnostics()!.renderedFrames);
   await page.waitForTimeout(400);
   const framesAfterIdle = await page.evaluate(() => window.__GAME_TEST__!.getRendererDiagnostics()!.renderedFrames);
   expect(framesAfterIdle).toBe(framesBeforeIdle);
 
-  // Solve Level 1 autonomously via Hint + real projected touch taps
-  for (let step = 0; step < 12; step++) {
-    const snap = await page.evaluate(() => window.__GAME_TEST__!.getSnapshot());
-    if (snap.phase === 'complete') break;
-    const nextHint = await page.evaluate(() => window.__GAME_TEST__!.hint());
-    if (nextHint >= 0) {
-      await page.evaluate((cellIdx) => window.__GAME_TEST__!.tapCell(cellIdx), nextHint);
-    }
-    await page.evaluate(() => window.__GAME_TEST__!.stepTicks(10));
-  }
+  // Reset cleanly (clears hintCount) and solve Level 1 without hints -> counts on Progress leaderboard
+  await page.click('#btn-hud-reset');
+  expect((await page.evaluate(() => window.__GAME_TEST__!.getSnapshot())).hintCount).toBe(0);
+  await solveBoardWithRealTaps(page);
 
-  const settledComplete = await page.evaluate(() => window.__GAME_TEST__!.stepTicks(150));
+  const settledComplete = await page.evaluate(() => window.__GAME_TEST__!.stepTicks(120));
   expect(settledComplete.phase).toBe('complete');
-  expect(settledComplete.isSettled).toBe(true);
-  expect(settledComplete.stars).toBeGreaterThanOrEqual(1);
+  expect(settledComplete.hintCount).toBe(0);
+  await expect(page.locator('#sheet-complete')).toBeVisible();
+  await expect(page.locator('#complete-badge')).toContainText('CLEAN');
   await page.screenshot({ path: testInfo.outputPath('complete-mobile.png') });
+
+  // Open Progress Leaderboard -> Level 1 counted cleanly
+  await page.waitForTimeout(420); // satisfy 400ms touch ghost-click guard
+  await page.click('#btn-complete-ranks');
+  await expect(page.locator('#sheet-leaderboard')).toBeVisible();
+  await expect(page.locator('#leaderboard-rows')).toContainText('1 clean');
+
+  // Advance to Level 2, request a Hint, then solve -> Level 3 unlocks, Progress leaderboard stays at 1 clean!
+  await page.evaluate(() => window.__GAME_TEST__!.startLevel(1));
+  await page.click('#btn-hud-hint');
+  await solveBoardWithRealTaps(page);
+  await page.evaluate(() => window.__GAME_TEST__!.stepTicks(120));
+  await expect(page.locator('#complete-badge')).toContainText('HINT');
+
+  const storeAfterLv2 = await page.evaluate(() => window.__GAME_TEST__!.getStoreSnapshot());
+  expect(storeAfterLv2.games.bridges.highestUnlocked).toBe(2);
+  expect(storeAfterLv2.games.bridges.levels[1].noHints).toBe(false);
+
+  await page.waitForTimeout(420);
+  await page.click('#btn-complete-ranks');
+  await expect(page.locator('#leaderboard-rows')).toContainText('1 clean');
+
+  // Daily leaderboard tab starts empty, then records 1 daily clean after clean Daily solve
+  await page.click('#btn-lb-tab-daily');
+  await expect(page.locator('#leaderboard-rows')).toContainText('No hint-free completions');
+
+  await page.evaluate(() => window.__GAME_TEST__!.startDaily(20261210));
+  await solveBoardWithRealTaps(page);
+  await page.evaluate(() => window.__GAME_TEST__!.stepTicks(120));
+  await page.waitForTimeout(420);
+  await page.click('#btn-complete-ranks');
+  expect(await page.evaluate(() => window.__GAME_TEST__!.getLeaderboardTab())).toBe('daily');
+  await expect(page.locator('#leaderboard-rows')).toContainText('1 daily clean');
 
   // Verify theme & solar hour visually change rendered canvas
   await page.evaluate(() => {
@@ -118,22 +175,40 @@ test('Mobile iPhone 16 portrait: PWA assets, real touch raycast, pixel audit, 0-
   const nightThemePng = await page.screenshot();
   expect(diffPngPct(beforeTapPng, nightThemePng)).toBeGreaterThan(5);
 
-  // Check Settings, Profile, Leaderboard & simulated PWA Update banner
+  // Verify Hub, Levels, Rules, Settings, Sync Profile & Feedback sheets + PWA update banner
+  await page.evaluate(() => window.__GAME_TEST__!.openSheet('menu'));
+  await expect(page.locator('#sheet-menu')).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('hub-menu.png') });
+  await page.evaluate(() => window.__GAME_TEST__!.openSheet('levels'));
+  await expect(page.locator('#sheet-levels')).toBeVisible();
+  await page.evaluate(() => window.__GAME_TEST__!.openSheet('rules'));
+  await expect(page.locator('#sheet-rules')).toBeVisible();
   await page.evaluate(() => window.__GAME_TEST__!.openSheet('settings'));
   await expect(page.locator('#sheet-settings')).toBeVisible();
   await page.evaluate(() => window.__GAME_TEST__!.openSheet('profile'));
   await expect(page.locator('#sheet-profile')).toBeVisible();
-  await page.evaluate(() => window.__GAME_TEST__!.openSheet('leaderboard'));
-  await expect(page.locator('#sheet-leaderboard')).toBeVisible();
+  await expect(page.locator('#input-sync-code')).toHaveAttribute('placeholder', 'LH-XXXX-XX');
+  await page.evaluate(() => window.__GAME_TEST__!.openSheet('feedback'));
+  await expect(page.locator('#sheet-feedback')).toBeVisible();
   await page.evaluate(() => window.__GAME_TEST__!.simulatePwaUpdate());
   await expect(page.locator('#update-banner')).toBeVisible();
+
+  // Direct zero-tap resume on reload lands on Level 3 (index 2)
+  await page.reload();
+  await page.waitForFunction(() => Boolean(window.__GAME_TEST__), null, { timeout: 25_000 });
+  const reloadedState = await page.evaluate(() => ({
+    screen: window.__GAME_TEST__!.getScreen(),
+    snap: window.__GAME_TEST__!.getSnapshot(),
+  }));
+  expect(reloadedState.screen).toBe('none');
+  expect(reloadedState.snap.levelIndex).toBe(2);
 
   const diag = await page.evaluate(() => window.__GAME_TEST__!.getRendererDiagnostics());
   expect(diag?.validationErrors.length ?? 0).toBe(0);
   expect(errors).toEqual([]);
 });
 
-test('Desktop viewport (1280x800): adaptive framing, Daily mode, real mouse click & keyboard', async ({ browser }, testInfo) => {
+test('Desktop viewport (1280x800): adaptive framing, Daily mode, corridor click, right-click & keyboard', async ({ browser }, testInfo) => {
   const context = await browser.newContext({
     viewport: { width: 1280, height: 800 },
     deviceScaleFactor: 1,
@@ -146,27 +221,37 @@ test('Desktop viewport (1280x800): adaptive framing, Daily mode, real mouse clic
   await page.goto('/');
   await page.waitForFunction(() => Boolean(window.__GAME_TEST__), null, { timeout: 25_000 });
 
-  await page.click('#btn-play-daily');
-  await page.evaluate(() => window.__GAME_TEST__!.stepTicks(6));
+  await page.evaluate(() => {
+    window.__GAME_TEST__!.startDaily(20261210);
+    return window.__GAME_TEST__!.stepTicks(6);
+  });
   const deskPng = await page.screenshot({ path: testInfo.outputPath('gameplay-desktop.png') });
   expect(analyzePngPixels(deskPng).contrastP95P05).toBeGreaterThan(0.15);
 
-  // Real desktop mouse click via camera projection
-  await page.keyboard.press('h');
-  const afterHint = await page.evaluate(() => window.__GAME_TEST__!.getSnapshot());
-  expect(afterHint.hintCell).toBeGreaterThanOrEqual(0);
-
-  const tapInfo = await page.evaluate((idx) => {
-    const c = window.__GAME_TEST__!.getCells()[idx];
+  // Direct empty-corridor left click lays bridge, right-click decrements/removes it
+  const corridor = await page.evaluate(() => {
+    const e = window.__GAME_TEST__!.getEdges()[0];
     const r = document.getElementById('game-canvas')!.getBoundingClientRect();
-    return { wx: c.wx, wy: c.wy, wz: c.wz, left: r.left, top: r.top, width: r.width, height: r.height };
-  }, afterHint.hintCell);
-  const proj = projectWorldToScreen(tapInfo.wx, tapInfo.wy, tapInfo.wz, tapInfo.width / tapInfo.height);
-  await page.mouse.click(tapInfo.left + proj.screenX * tapInfo.width, tapInfo.top + proj.screenY * tapInfo.height);
-  expect((await page.evaluate(() => window.__GAME_TEST__!.getSnapshot())).moves).toBe(1);
+    return { wx: e.midX, wz: e.midZ, left: r.left, top: r.top, width: r.width, height: r.height };
+  });
+  const proj = projectWorldToScreen(corridor.wx, 0.04, corridor.wz, corridor.width / corridor.height);
+  const px = corridor.left + proj.screenX * corridor.width;
+  const py = corridor.top + proj.screenY * corridor.height;
+  await page.mouse.move(px, py);
+  await page.mouse.click(px, py);
+  expect((await page.evaluate(() => window.__GAME_TEST__!.getSnapshot())).activeEdges).toBe(1);
 
+  await page.mouse.click(px, py, { button: 'right' });
+  expect((await page.evaluate(() => window.__GAME_TEST__!.getSnapshot())).activeEdges).toBe(0);
+
+  // Keyboard shortcuts: H hint, Z undo, R restart, Esc toggles Hub menu
+  await page.keyboard.press('h');
+  expect((await page.evaluate(() => window.__GAME_TEST__!.getSnapshot())).hintEdge).toBeGreaterThanOrEqual(0);
+  await page.keyboard.press('r');
+  expect((await page.evaluate(() => window.__GAME_TEST__!.getSnapshot())).hintCount).toBe(0);
   await page.keyboard.press('Escape');
   await expect(page.locator('#sheet-menu')).toBeVisible();
+
   expect(errors).toEqual([]);
   await context.close();
 });
@@ -186,7 +271,6 @@ test('Offline / dead backend resilience: boots and plays cleanly when network AP
   await page.route('**/api/**', (route) => route.abort('connectionrefused'));
   await page.goto('/');
   await page.waitForFunction(() => Boolean(window.__GAME_TEST__), null, { timeout: 25_000 });
-  await page.click('#btn-play-campaign');
   await page.evaluate(() => window.__GAME_TEST__!.stepTicks(6));
   expect((await page.evaluate(() => window.__GAME_TEST__!.getSnapshot())).phase).toBe('playing');
   expect(errors).toEqual([]);

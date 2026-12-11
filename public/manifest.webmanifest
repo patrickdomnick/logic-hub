@@ -1,7 +1,7 @@
 {
-  "name": "Prism Pulse",
-  "short_name": "Prism Pulse",
-  "description": "WebGPU raytraced + TinyGo WebAssembly puzzle starter PWA.",
+  "name": "Logic Hub",
+  "short_name": "Logic Hub",
+  "description": "Calm WebGPU raytraced + TinyGo WebAssembly collection of logic puzzles.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

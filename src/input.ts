@@ -1,0 +1,143 @@
+import { unprojectScreenToPlane } from './camera';
+import type { Soundscape } from './audio/soundscape';
+import { saveStore, type AppStore } from './store';
+import type { SheetName } from './testBridge';
+import type { SimSnapshot, WasmSimulation } from './wasmBridge';
+
+export interface InputHandlersDeps {
+  boardStage: HTMLElement;
+  canvas: HTMLCanvasElement;
+  sound: Soundscape;
+  store: AppStore;
+  getSim: () => WasmSimulation;
+  getActiveSheet: () => SheetName;
+  toggleMenuSheet: () => void;
+  runSimStep: (dt: number) => SimSnapshot;
+  persistActiveRun: (snap: SimSnapshot) => void;
+  restartCurrent: () => void;
+  markDirty: () => void;
+}
+
+export function attachGameInputHandlers(deps: InputHandlersDeps): void {
+  const { boardStage, canvas, sound, store } = deps;
+  let dragPointerId: number | null = null;
+  let draggingNode = false;
+
+  const pointerToWorld = (clientX: number, clientY: number): { wx: number; wz: number } | null => {
+    const rect = canvas.getBoundingClientRect();
+    const u = (clientX - rect.left) / Math.max(1, rect.width);
+    const v = (clientY - rect.top) / Math.max(1, rect.height);
+    const aspect = rect.width / Math.max(1, rect.height);
+    return unprojectScreenToPlane(u, v, aspect, 0.04);
+  };
+
+  boardStage.addEventListener('pointerdown', (e) => {
+    if (deps.getActiveSheet() !== 'none' || e.button === 2) return;
+    sound.unlock();
+    const hit = pointerToWorld(e.clientX, e.clientY);
+    if (!hit) return;
+
+    dragPointerId = e.pointerId;
+    try {
+      boardStage.setPointerCapture(e.pointerId);
+    } catch {
+      // Synthetic pointer events in tests may omit capture
+    }
+
+    const nodeIdx = deps.getSim().beginDrag(hit.wx, hit.wz);
+    draggingNode = nodeIdx >= 0;
+    if (draggingNode) deps.markDirty();
+  });
+
+  boardStage.addEventListener('pointermove', (e) => {
+    if (deps.getActiveSheet() !== 'none') return;
+    const hit = pointerToWorld(e.clientX, e.clientY);
+    if (!hit) return;
+    const sim = deps.getSim();
+
+    if (dragPointerId === e.pointerId && draggingNode) {
+      sim.updateDrag(hit.wx, hit.wz);
+      deps.markDirty();
+      return;
+    }
+
+    if (e.pointerType === 'mouse' && dragPointerId === null) {
+      const prev = sim.getSnapshot();
+      const interactive = sim.hoverWorld(hit.wx, hit.wz);
+      boardStage.style.cursor = interactive ? 'pointer' : 'default';
+      const next = sim.getSnapshot();
+      if (next.hoveredNode !== prev.hoveredNode || next.hoveredEdge !== prev.hoveredEdge) {
+        deps.markDirty();
+      }
+    }
+  });
+
+  const finishPointer = (e: PointerEvent, commit: boolean): void => {
+    if (dragPointerId !== e.pointerId) return;
+    const wasDraggingNode = draggingNode;
+    dragPointerId = null;
+    draggingNode = false;
+    try {
+      if (boardStage.hasPointerCapture(e.pointerId)) {
+        boardStage.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore synthetic pointer release
+    }
+
+    const hit = pointerToWorld(e.clientX, e.clientY);
+    if (!hit || !commit) {
+      deps.markDirty();
+      return;
+    }
+    const sim = deps.getSim();
+    const changed = wasDraggingNode ? sim.endDrag(hit.wx, hit.wz) : sim.tapWorld(hit.wx, hit.wz);
+    const snap = deps.runSimStep(0);
+    if (changed) deps.persistActiveRun(snap);
+    deps.markDirty();
+  };
+
+  boardStage.addEventListener('pointerup', (e) => finishPointer(e, true));
+  boardStage.addEventListener('pointercancel', (e) => finishPointer(e, false));
+
+  boardStage.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    if (deps.getActiveSheet() !== 'none') return;
+    sound.unlock();
+    const hit = pointerToWorld(e.clientX, e.clientY);
+    if (!hit) return;
+    if (deps.getSim().rightClickWorld(hit.wx, hit.wz)) {
+      const snap = deps.runSimStep(0);
+      deps.persistActiveRun(snap);
+      deps.markDirty();
+    }
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) {
+      return;
+    }
+    const sim = deps.getSim();
+    if (e.key === 'Escape') {
+      deps.toggleMenuSheet();
+    } else if (e.key === 'm' || e.key === 'M') {
+      store.settings.muted = !store.settings.muted;
+      sound.setMuted(store.settings.muted);
+      saveStore(store);
+    } else if (deps.getActiveSheet() === 'none' && (e.key === 'u' || e.key === 'U' || (e.key === 'z' && (e.ctrlKey || e.metaKey || !e.shiftKey)))) {
+      if (sim.undo()) {
+        const snap = deps.runSimStep(0);
+        deps.persistActiveRun(snap);
+        deps.markDirty();
+      }
+    } else if (deps.getActiveSheet() === 'none' && (e.key === 'h' || e.key === 'H')) {
+      if (sim.hint() >= 0) {
+        const snap = deps.runSimStep(0);
+        deps.persistActiveRun(snap);
+        deps.markDirty();
+      }
+    } else if (deps.getActiveSheet() === 'none' && (e.key === 'r' || e.key === 'R')) {
+      deps.restartCurrent();
+    }
+  });
+}

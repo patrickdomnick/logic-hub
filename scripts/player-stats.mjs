@@ -15,7 +15,7 @@ const ISSUE_TITLE = 'Player stats (updated nightly)';
 
 export const METRICS_SQL = `SELECT
   (SELECT COUNT(*) FROM users) AS total_players,
-  (SELECT COUNT(*) FROM (SELECT user_id FROM scores GROUP BY user_id HAVING COUNT(*) >= 1)) AS registered,
+  (SELECT COUNT(*) FROM (SELECT user_id FROM completions GROUP BY user_id HAVING COUNT(*) >= 1)) AS registered,
   (SELECT COUNT(DISTINCT user_id) FROM device_tokens WHERE last_seen_at >= ?1) AS active_today,
   (SELECT COUNT(DISTINCT user_id) FROM device_tokens WHERE last_seen_at >= ?2) AS active_7d,
   (SELECT COUNT(*) FROM client_errors WHERE status = 'pending') AS pending_crashes,

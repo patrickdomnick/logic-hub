@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
  * Fast fail-early contract & pitfall guard (< 100ms).
- * Catches ABI drift, WGSL reserved keywords, double-gamma regressions,
- * accidental visual spoilers, broken relative PWA paths, i18n key drift,
- * Worker seed-bounds drift, and Release Please version parity.
+ * Catches ABI drift across Go/TS/WGSL plugins, WGSL reserved keywords,
+ * double-gamma regressions, accidental visual spoilers, broken relative PWA paths,
+ * i18n key drift, curated seed count parity, Release Please version parity, and file sizes.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,34 +20,29 @@ function extractConst(src, name) {
   return m ? Number(m[1]) : null;
 }
 
-// 1. Go <-> TypeScript <-> WGSL SceneData Float Count ABI Parity
-const goEngine = readText('sim/engine.go');
-const tsMain = readText('src/main.ts');
-const wgsl = readText('src/renderer/raytrace.wgsl');
+// 1. Go <-> TypeScript <-> WGSL SceneData Float Count ABI Parity (per game plugin)
+const bridgesTypes = readText('sim/games/bridges/types.go');
+const bridgesIndex = readText('src/games/bridges/index.ts');
+const commonWgsl = readText('src/renderer/common.wgsl');
+const bridgesWgsl = readText('src/games/bridges/shader.wgsl');
 
-const goHeader = extractConst(goEngine, 'SceneHeaderFloats');
-const goNumColors = extractConst(goEngine, 'NumPaletteColors');
-const goMaxGridSide = extractConst(goEngine, 'MaxGridSide');
-const goCellFloats = extractConst(goEngine, 'CellSceneFloats');
+const goHeader = extractConst(bridgesTypes, 'SceneHeaderFloats');
+const goMaxNodes = extractConst(bridgesTypes, 'MaxNodes');
+const goMaxEdges = extractConst(bridgesTypes, 'MaxEdges');
+const goMaxProps = extractConst(bridgesTypes, 'MaxProps');
 
-if ([goHeader, goNumColors, goMaxGridSide, goCellFloats].some((v) => v === null)) {
-  errors.push('ABI check failed: missing Go scene layout constants in sim/engine.go.');
+if ([goHeader, goMaxNodes, goMaxEdges, goMaxProps].some((v) => v === null)) {
+  errors.push('ABI check failed: missing Go scene layout constants in sim/games/bridges/types.go.');
 } else {
-  const goMaxCells = goMaxGridSide * goMaxGridSide;
-  const goSceneFloats = goHeader + goNumColors * 4 + goMaxCells * goCellFloats;
-  const tsBufMatch = tsMain.match(/SCENE_BUFFER_BYTES\s*=\s*(\d+)\s*\*\s*4/);
-  if (!tsBufMatch) {
-    errors.push('ABI check failed: SCENE_BUFFER_BYTES = N * 4 not found in src/main.ts.');
-  } else {
-    const tsSceneFloats = Number(tsBufMatch[1]);
-    if (tsSceneFloats !== goSceneFloats) {
-      errors.push(`ABI mismatch: sim/engine.go packs ${goSceneFloats} floats, src/main.ts allocates ${tsSceneFloats}.`);
-    }
+  const goSceneFloats = goHeader + 6 * 4 + goMaxNodes * 8 + goMaxEdges * 8 + goMaxProps * 8;
+  const tsFloats = extractConst(bridgesIndex, 'BRIDGES_SCENE_FLOATS');
+  if (tsFloats !== goSceneFloats) {
+    errors.push(`ABI mismatch: sim/games/bridges/types.go packs ${goSceneFloats} floats, src/games/bridges/index.ts declares ${tsFloats}.`);
   }
 
-  const structMatch = wgsl.match(/struct\s+SceneData\s*\{([\s\S]*?)\};/);
+  const structMatch = bridgesWgsl.match(/struct\s+SceneData\s*\{([\s\S]*?)\};/);
   if (!structMatch) {
-    errors.push('ABI check failed: struct SceneData not found in src/renderer/raytrace.wgsl.');
+    errors.push('ABI check failed: struct SceneData not found in src/games/bridges/shader.wgsl.');
   } else {
     let wgslFloats = 0;
     for (const rawLine of structMatch[1].split('\n')) {
@@ -57,41 +52,59 @@ if ([goHeader, goNumColors, goMaxGridSide, goCellFloats].some((v) => v === null)
         wgslFloats += 4;
       } else {
         const arrVec4 = line.match(/:\s*array<vec4<f32>,\s*(\d+)>/);
-        const arrNode = line.match(/:\s*array<CellNode,\s*(\d+)>/);
+        const arrStruct = line.match(/:\s*array<(?:NodeItem|EdgeItem|PropItem),\s*(\d+)>/);
         if (arrVec4) wgslFloats += 4 * Number(arrVec4[1]);
-        else if (arrNode) wgslFloats += 8 * Number(arrNode[1]);
+        else if (arrStruct) wgslFloats += 8 * Number(arrStruct[1]);
       }
     }
     if (wgslFloats !== goSceneFloats) {
-      errors.push(`ABI mismatch: sim/engine.go packs ${goSceneFloats} floats, raytrace.wgsl SceneData sums to ${wgslFloats}.`);
+      errors.push(`ABI mismatch: sim/games/bridges/types.go packs ${goSceneFloats} floats, src/games/bridges/shader.wgsl SceneData sums to ${wgslFloats}.`);
     }
   }
 }
 
-// 2. WGSL Reserved Keywords & Color-Space Pitfall Guard
-const wgslNoComments = wgsl.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+// 2. WGSL Reserved Keywords & Color-Space Pitfall Guard (common.wgsl + every game shader.wgsl)
 const reservedKeywords = [
-  'meta', 'ref', 'self', 'type', 'using', 'virtual', 'yield',
+  'meta', 'ref', 'self', 'target', 'type', 'using', 'virtual', 'yield',
   'abstract', 'async', 'await', 'class', 'final', 'namespace',
   'null', 'private', 'protected', 'public', 'static', 'super', 'this',
 ];
-for (const kw of reservedKeywords) {
-  const re = new RegExp(`(?:\\b(?:let|var|fn)\\s+${kw}\\b|\\b${kw}\\s*:)`);
-  if (re.test(wgslNoComments)) {
-    errors.push(`WGSL reserved keyword "${kw}" used as identifier in src/renderer/raytrace.wgsl.`);
+
+const wgslFiles = ['src/renderer/common.wgsl'];
+for (const entry of fs.readdirSync(path.join(ROOT, 'src/games'), { withFileTypes: true })) {
+  if (entry.isDirectory()) {
+    const p = path.join('src/games', entry.name, 'shader.wgsl');
+    if (fs.existsSync(path.join(ROOT, p))) wgslFiles.push(p);
   }
 }
-if (!/fn\s+toLinear\s*\(/.test(wgslNoComments) || !/toLinear\s*\(/.test(wgslNoComments)) {
-  errors.push('Shader check failed: toLinear() must be defined and applied in src/renderer/raytrace.wgsl.');
-}
-if (!/sqrt\s*\(/.test(wgslNoComments)) {
-  errors.push('Shader check failed: final sqrt() gamma encode missing in src/renderer/raytrace.wgsl.');
+
+for (const relPath of wgslFiles) {
+  const srcNoComments = readText(relPath).replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const kw of reservedKeywords) {
+    const re = new RegExp(`(?:\\b(?:let|var|fn)\\s+${kw}\\b|\\b${kw}\\s*:)`);
+    if (re.test(srcNoComments)) {
+      errors.push(`WGSL reserved keyword "${kw}" used as identifier in ${relPath}.`);
+    }
+  }
 }
 
-// 3. Zero Visual Spoiler Guard (no automatic SolveOptimal in render_sync)
-const goRenderSync = readText('sim/render_sync.go');
-if (/SolveOptimal/.test(goRenderSync)) {
-  errors.push('Spoiler guard failed: sim/render_sync.go must never invoke SolveOptimal on resting tiles.');
+const combinedCommon = commonWgsl.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+if (!/fn\s+toLinear\s*\(/.test(combinedCommon) || !/toLinear\s*\(/.test(bridgesWgsl)) {
+  errors.push('Shader check failed: toLinear() must be defined in common.wgsl and applied in game shader.wgsl.');
+}
+if (!/sqrt\s*\(/.test(combinedCommon) && !/sqrt\s*\(/.test(bridgesWgsl)) {
+  errors.push('Shader check failed: final sqrt() gamma encode missing in WGSL.');
+}
+
+// 3. Zero Visual Spoiler Guard (no solver or SolutionCount in any render_sync.go)
+for (const entry of fs.readdirSync(path.join(ROOT, 'sim/games'), { withFileTypes: true })) {
+  if (!entry.isDirectory()) continue;
+  const rsPath = path.join('sim/games', entry.name, 'render_sync.go');
+  if (!fs.existsSync(path.join(ROOT, rsPath))) continue;
+  const rsSrc = readText(rsPath);
+  if (/SolveHashi|CountSolutions|SolveFromPartial|SolutionCount/.test(rsSrc)) {
+    errors.push(`Spoiler guard failed: ${rsPath} must never invoke solver or expose SolutionCount.`);
+  }
 }
 
 // 4. Relative PWA / Vite Portability
@@ -106,11 +119,11 @@ for (const asset of ['./manifest.webmanifest', './icon.svg', './apple-touch-icon
   }
 }
 const swJs = readText('public/sw.js');
-if (!swJs.includes("'./game.wasm'") && !swJs.includes('"./game.wasm"')) {
-  errors.push('Portability check failed: public/sw.js must precache "./game.wasm".');
+if (!swJs.includes("'./games/bridges.wasm'") && !swJs.includes('"./games/bridges.wasm"')) {
+  errors.push('Portability check failed: public/sw.js must precache "./games/bridges.wasm".');
 }
 
-// 5. i18n Locale Key Parity (ready for additional locales)
+// 5. i18n Locale Key Parity
 const i18nSrc = readText('src/i18n.ts');
 const enMatch = i18nSrc.match(/const EN_TRANSLATIONS\s*=\s*\{([\s\S]*?)\}\s*as const;/);
 if (!enMatch) {
@@ -131,18 +144,12 @@ if (!enMatch) {
   }
 }
 
-// 6. Worker API Seed Bounds & Curated Level Count Parity
-const goGenerator = readText('sim/generator.go');
-const curatedMatch = goGenerator.match(/var CuratedLevels\s*=\s*\[(\d+)\]CuratedLevel/);
-const seedBounds = readText('workers/api/seed-bounds.sql');
-const boundRows = Array.from(seedBounds.matchAll(/'curated:(\d+)'/g), (m) => Number(m[1]));
-if (!curatedMatch) {
-  errors.push('Worker bounds check failed: CuratedLevels array size not found in sim/generator.go.');
-} else {
-  const expectedCount = Number(curatedMatch[1]);
-  if (boundRows.length !== expectedCount) {
-    errors.push(`Bounds drift: sim/generator.go defines ${expectedCount} curated levels, workers/api/seed-bounds.sql has ${boundRows.length}.`);
-  }
+// 6. Curated Seed Count Parity (100 curated seeds)
+const curatedCount = extractConst(bridgesTypes, 'CuratedCount');
+const seedsGo = readText('sim/games/bridges/seeds.go');
+const seedEntries = Array.from(seedsGo.matchAll(/\{Cols:\s*\d+/g));
+if (curatedCount !== 100 || seedEntries.length !== curatedCount) {
+  errors.push(`Seed parity failed: CuratedCount=${curatedCount}, seeds.go has ${seedEntries.length} curated entries.`);
 }
 
 // 7. Release Please Cross-File Version Parity
@@ -212,4 +219,4 @@ if (errors.length > 0) {
   console.error('✗ Contract guard failed:\n' + errors.map((e) => `  - ${e}`).join('\n'));
   process.exit(1);
 }
-console.log('✓ All contracts passed (ABI, WGSL, spoilers, PWA paths, i18n, bounds, release parity, API routes, file sizes).');
+console.log('✓ All contracts passed (ABI, WGSL, spoilers, PWA paths, i18n, curated seeds, release parity, API routes, file sizes).');

@@ -1,3 +1,3 @@
-module prism-pulse/sim
+module logic-hub/sim
 
 go 1.26

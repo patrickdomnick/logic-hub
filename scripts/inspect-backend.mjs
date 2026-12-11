@@ -65,7 +65,7 @@ function discoverConfig() {
   const wranglerPath = path.join(ROOT, 'workers/api/wrangler.toml');
   let apiUrl = process.env.API_BASE_URL ?? '';
   let dbId = process.env.CLOUDFLARE_D1_DATABASE_ID ?? '';
-  let workerName = 'prism-pulse-api';
+  let workerName = 'logic-hub-api';
 
   if (!apiUrl && fs.existsSync(cfgPath)) {
     const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));

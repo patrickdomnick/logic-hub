@@ -20,24 +20,21 @@ test('errorReporter filters noise, deduplicates, enforces 5-per-session cap, and
     apiBaseUrl: 'https://api.example.test',
     appVersion: '0.1.0',
     enabled: true,
-    getScreen: () => 'playing',
+    getScreen: () => 'none',
     fetchFn: mockFetch,
     forceEnable: true,
   });
 
-  // Noise & browser extension stacks ignored
   reportClientError('error', 'Script error.');
   reportClientError('error', 'ResizeObserver loop completed');
   reportClientError('error', new Error('Boom from chrome-extension://abc/content.js'));
   assert.equal(calls.length, 0);
 
-  // Duplicate messages sent only once
   reportClientError('wasm', new Error('Same crash'));
   reportClientError('wasm', new Error('Same crash'));
   assert.equal(calls.length, 1);
   assert.equal(calls[0].headers['X-Request-Id'], calls[0].body.requestId);
 
-  // Session cap of 5 reports total
   for (let i = 0; i < 8; i++) {
     reportClientError('gpu-validation', `Shader error #${i}`);
   }
@@ -77,17 +74,15 @@ test('backend circuit breaker opens after 2 failures, queues outbox, and handles
     },
   );
 
-  // Two 500s trip the circuit breaker; 3rd call short-circuits with zero network requests
-  await client.submitScore(store, { boardKey: 'curated:0', score: 1200, stars: 3, maxStreak: 2, cleanPct: 100 });
-  await client.submitScore(store, { boardKey: 'curated:1', score: 1300, stars: 3, maxStreak: 2, cleanPct: 100 });
+  await client.submitCompletion(store, { gameId: 'bridges', boardKey: 'level:0', noHints: true, completedAt: 100 });
+  await client.submitCompletion(store, { gameId: 'bridges', boardKey: 'level:1', noHints: false, completedAt: 200 });
   assert.equal(fetchCount, 2);
 
-  await client.submitScore(store, { boardKey: 'curated:2', score: 1400, stars: 3, maxStreak: 2, cleanPct: 100 });
+  await client.submitCompletion(store, { gameId: 'bridges', boardKey: 'level:2', noHints: true, completedAt: 300 });
   assert.equal(fetchCount, 2);
   assert.equal(store.outbox.length, 3);
   assert.equal(seenVersionHeaders[0], '0.1.0');
 
-  // Reset circuit & simulate 426: outbox items stay queued and onUpgradeRequired fires
   client.resetCircuit();
   mode = '426';
   const flushed426 = await client.flushOutbox(store);
@@ -95,7 +90,6 @@ test('backend circuit breaker opens after 2 failures, queues outbox, and handles
   assert.equal(store.outbox.length, 3);
   assert.ok(upgradeCalls >= 1);
 
-  // Recovery to 200 flushes all queued scores cleanly
   mode = '200';
   const flushed200 = await client.flushOutbox(store);
   assert.equal(flushed200, 3);

@@ -1,4 +1,4 @@
-name = "prism-pulse-api"
+name = "logic-hub-api"
 main = "src/index.ts"
 compatibility_date = "2026-03-01"
 
@@ -17,6 +17,6 @@ ALLOWED_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:
 
 [[d1_databases]]
 binding = "DB"
-database_name = "prism-pulse-db"
+database_name = "logic-hub-db"
 database_id = "00000000-0000-0000-0000-000000000000"
 migrations_dir = "migrations"

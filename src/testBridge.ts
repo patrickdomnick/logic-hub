@@ -1,25 +1,41 @@
 import type { AudioDiagnostics } from './audio/soundscape';
+import type { LeaderboardKind } from './backend';
 import type { RendererDiagnostics } from './renderer/webgpu';
-import type { CellTelemetry, SimSnapshot } from './wasmBridge';
+import type { AppStore } from './store';
+import type { CellTelemetry, EdgeTelemetry, NodeTelemetry, PropTelemetry, SimSnapshot } from './wasmBridge';
+
+export type SheetName = 'menu' | 'levels' | 'rules' | 'settings' | 'profile' | 'leaderboard' | 'feedback' | 'complete' | 'none';
 
 export interface GameTestApi {
   version: string;
+  getActiveGameId(): string;
+  selectGame(gameId: string): Promise<void>;
   getSnapshot(): SimSnapshot;
   getCells(): CellTelemetry[];
+  getNodes(): NodeTelemetry[];
+  getEdges(): EdgeTelemetry[];
+  getProps(): PropTelemetry[];
   getScreen(): string;
+  getStoreSnapshot(): AppStore;
   getRendererDiagnostics(): RendererDiagnostics | null;
   getAudioDiagnostics(): AudioDiagnostics;
   stepTicks(ticks: number): Promise<SimSnapshot>;
+  startLevel(levelIdx?: number): void;
   startCampaign(levelIdx?: number): void;
   startDaily(dateKey?: number): void;
-  startRandom(seed?: number): void;
+  restart(): void;
   tapCell(idx: number): boolean;
+  tapNode(idx: number): boolean;
+  cycleEdge(edgeIdx: number): boolean;
+  cycleEdgeByNodes(a: number, b: number): boolean;
   undo(): boolean;
   hint(): number;
   setSolarHour(hour: number): void;
   setTheme(themeIdx: number): void;
   simulatePwaUpdate(): void;
-  openSheet(name: 'menu' | 'settings' | 'profile' | 'leaderboard' | 'feedback' | 'none'): void;
+  getLeaderboardTab(): LeaderboardKind;
+  setLeaderboardTab(kind: LeaderboardKind): Promise<void>;
+  openSheet(name: SheetName): void;
 }
 
 declare global {

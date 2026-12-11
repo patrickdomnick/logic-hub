@@ -1,23 +1,29 @@
 import { Soundscape } from './audio/soundscape';
-import { createBackendClient } from './backend';
-import { projectWorldToScreen, unprojectScreenToPlane } from './camera';
+import { createBackendClient, type LeaderboardKind } from './backend';
 import { dateKeyToNumber, formatDateKey, resolveTrustedDateKey } from './clock';
 import { DEFAULT_CONFIG, loadLiveConfig, type LiveConfig } from './config';
 import { initErrorReporter, installGlobalErrorListeners, reportClientError } from './errorReporter';
+import { getGamePlugin } from './games/registry';
+import type { GamePlugin } from './games/types';
 import { getLocale, hydrateI18n, setLanguagePref, t } from './i18n';
+import { attachGameInputHandlers } from './input';
 import { isStandalonePwa, isTouchDevice, setupInstallPrompt, setupPwaUpdateManager } from './pwa';
 import { WebGPURaytracer } from './renderer/webgpu';
-import { loadStore, recordCampaignResult, recordDailyResult, saveStore, type AppStore } from './store';
+import {
+  getGameProgress,
+  loadStore,
+  recordDailyCompletion,
+  recordLevelCompletion,
+  saveStore,
+  setActiveRun,
+  type AppStore,
+} from './store';
 import { installTestBridge } from './testBridge';
-import { spawnCallout, updateRollingScore } from './ui/fx';
 import { byId, createSheetsController } from './ui/sheets';
 import { type SimSnapshot, WasmSimulation } from './wasmBridge';
 import './style.css';
 
 declare const __APP_VERSION__: string | undefined;
-
-export const SCENE_BUFFER_BYTES = 168 * 4;
-const TOTAL_CAMPAIGN_LEVELS = 5;
 
 function getLocalSolarHours(): number {
   const now = new Date();
@@ -56,35 +62,44 @@ async function boot(): Promise<void> {
 
   const boardStage = byId('board-stage');
   const canvas = byId<HTMLCanvasElement>('game-canvas');
-  const fxLayer = byId('fx-layer');
   const sound = new Soundscape(store.settings.muted);
   attachHapticOverlays([
-    'btn-play-campaign',
-    'btn-play-daily',
-    'btn-play-random',
+    'btn-hud-menu',
+    'btn-hud-ranks',
     'btn-hud-undo',
+    'btn-hud-reset',
     'btn-hud-hint',
+    'btn-hud-levels',
     'btn-next-level',
+    'btn-replay-level',
   ]);
 
   let currentDateKey = formatDateKey(new Date());
-  let currentLevelIdx = Math.min(Object.keys(store.campaignCompleted).length, TOTAL_CAMPAIGN_LEVELS - 1);
-  let lastHandledPhase: SimSnapshot['phase'] = 'menu';
+  let activePlugin: GamePlugin = getGamePlugin(store.activeGameId);
+  store.activeGameId = activePlugin.id;
+
   let completionRecorded = false;
   let completionPresented = false;
-  let displayedScore = 0;
 
+  const wasmCache = new Map<string, WasmSimulation>();
   let config: LiveConfig = DEFAULT_CONFIG;
   let sim: WasmSimulation;
   let gpu: WebGPURaytracer;
+
   try {
     const [loadedCfg, loadedSim, loadedGpu] = await Promise.all([
       loadLiveConfig(),
-      WasmSimulation.load('./game.wasm'),
-      WebGPURaytracer.create(canvas, SCENE_BUFFER_BYTES),
+      WasmSimulation.load(activePlugin.wasmUrl),
+      WebGPURaytracer.create(
+        canvas,
+        activePlugin.id,
+        activePlugin.shaderCode,
+        activePlugin.sceneFloats * 4,
+      ),
     ]);
     config = loadedCfg;
     sim = loadedSim;
+    wasmCache.set(activePlugin.id, loadedSim);
     gpu = loadedGpu;
   } catch (err) {
     reportClientError('boot', err);
@@ -108,6 +123,7 @@ async function boot(): Promise<void> {
     appVersion,
     onUpgradeRequired: () => void pwaUpdater.checkForUpdate(true),
   });
+
   let needsRender = true;
   let frameInFlight = false;
   let rafId = 0;
@@ -127,73 +143,80 @@ async function boot(): Promise<void> {
   };
 
   gpu.setOnDeviceRecovered(() => markDirty());
-
   const installCtrl = setupInstallPrompt(() => sheets.renderMenuSheet());
 
-  const getBoardKey = (snap: SimSnapshot): string => {
-    if (snap.mode === 'daily') return `daily:${currentDateKey}`;
-    if (snap.mode === 'random') return `random:${snap.seed}`;
-    return `curated:${snap.levelIndex}`;
+  const getBoardKey = (snap: SimSnapshot): string =>
+    snap.mode === 'daily' ? `daily:${currentDateKey}` : `level:${snap.levelIndex}`;
+
+  const persistActiveRun = (snap: SimSnapshot): void => {
+    if (snap.phase === 'complete') {
+      setActiveRun(store, activePlugin.id, null);
+    } else {
+      const edgeCounts = sim.getEdges().map((e) => e.count);
+      setActiveRun(store, activePlugin.id, {
+        mode: snap.mode,
+        levelIndex: snap.levelIndex,
+        dateKey: currentDateKey,
+        edgeCounts,
+        hintCount: snap.hintCount,
+      });
+    }
+    saveStore(store);
   };
 
   const renderHud = (snap: SimSnapshot): void => {
     byId('hud-mode').textContent =
-      snap.mode === 'daily'
-        ? t('hud.daily')
-        : snap.mode === 'random'
-          ? t('hud.random')
-          : t('hud.level', { n: snap.levelIndex + 1 });
-    byId('hud-moves').textContent = t('hud.moves', { moves: snap.moves, par: snap.parMoves });
-    byId('hud-lit').textContent = t('hud.lit', { lit: snap.litCount, total: snap.totalCells });
-    if (snap.isSettled) {
-      displayedScore = snap.score;
-      byId('hud-score').textContent = String(snap.score);
-    } else {
-      displayedScore = updateRollingScore(byId('hud-score'), displayedScore, snap.score);
-    }
-    const streakEl = byId('hud-streak');
-    streakEl.textContent = snap.streak > 1 ? t('hud.streak', { streak: snap.streak }) : '';
-    streakEl.hidden = snap.streak <= 1;
+      snap.mode === 'daily' ? t('hud.daily') : t('hud.level', { n: snap.levelIndex + 1 });
+    byId('hud-progress').textContent = t('hud.progress', {
+      done: snap.progressDone,
+      total: snap.progressTotal,
+    });
+    byId('hud-hinted').hidden = snap.hintCount === 0;
+
+    const alertEl = byId('hud-alert');
+    let alertText = '';
+    if (snap.alertKind === 1) alertText = t('alert.crossing');
+    else if (snap.alertKind === 2) alertText = t('alert.capacity');
+    else if (snap.alertKind === 3) alertText = t('alert.disconnected');
+    else if (snap.hintEdge >= 0 && snap.hintAction === 1) alertText = t('hint.added');
+    else if (snap.hintEdge >= 0 && snap.hintAction === 2) alertText = t('hint.removed');
+
+    alertEl.textContent = alertText;
+    alertEl.hidden = alertText.length === 0;
   };
 
   const recordCompletion = (snap: SimSnapshot): void => {
-    if (snap.mode === 'campaign') {
-      recordCampaignResult(store, snap.levelIndex, snap.score, snap.stars, snap.moves);
-      currentLevelIdx = Math.min(snap.levelIndex + 1, TOTAL_CAMPAIGN_LEVELS - 1);
-    } else if (snap.mode === 'daily') {
-      recordDailyResult(store, currentDateKey, snap.score, snap.stars, snap.moves);
+    const noHints = snap.hintCount === 0;
+    if (snap.mode === 'sequence') {
+      recordLevelCompletion(store, activePlugin.id, snap.levelIndex, noHints);
+    } else {
+      recordDailyCompletion(store, activePlugin.id, currentDateKey, noHints);
     }
+    setActiveRun(store, activePlugin.id, null);
     saveStore(store);
-    if (snap.mode !== 'random') {
-      void backend.submitScore(store, {
-        boardKey: getBoardKey(snap),
-        score: snap.score,
-        stars: snap.stars,
-        maxStreak: snap.maxStreak,
-        cleanPct: snap.cleanPct,
-      });
-    }
+    void backend.submitCompletion(store, {
+      gameId: activePlugin.id,
+      boardKey: getBoardKey(snap),
+      noHints,
+      completedAt: Date.now(),
+    });
     void pwaUpdater.checkForUpdate(false);
   };
 
   const runSimStep = (dt: number): SimSnapshot => {
     sim.step(dt);
     const snap = sim.getSnapshot();
-    sound.syncEvents(snap.audio, snap.streak, store.settings.hapticsEnabled);
+    sound.syncEvents(snap.audio, snap.progressDone, store.settings.hapticsEnabled);
     renderHud(snap);
     if (snap.phase === 'complete') {
       if (!completionRecorded) {
         completionRecorded = true;
         recordCompletion(snap);
       }
-      // Calm admire beat: let the victory shockwave sweep across the board before showing modal
       if (!completionPresented && (snap.shockProgress >= 0.65 || snap.isSettled)) {
         completionPresented = true;
         sheets.showCompleteSheet(snap);
       }
-      lastHandledPhase = 'complete';
-    } else if (lastHandledPhase !== snap.phase) {
-      lastHandledPhase = snap.phase;
     }
     return snap;
   };
@@ -228,96 +251,94 @@ async function boot(): Promise<void> {
   }
 
   const resetRunFlags = (): void => {
-    displayedScore = 0;
-    lastHandledPhase = 'playing';
     completionRecorded = false;
     completionPresented = false;
   };
 
-  const startCampaign = (idx = currentLevelIdx): void => {
-    currentLevelIdx = Math.max(0, Math.min(TOTAL_CAMPAIGN_LEVELS - 1, idx));
+  const activateGame = async (gameId: string): Promise<void> => {
+    const plugin = getGamePlugin(gameId);
+    store.activeGameId = plugin.id;
+    saveStore(store);
+    if (plugin.id === activePlugin.id && wasmCache.has(plugin.id)) {
+      return;
+    }
+    let nextSim = wasmCache.get(plugin.id);
+    if (!nextSim) {
+      nextSim = await WasmSimulation.load(plugin.wasmUrl);
+      wasmCache.set(plugin.id, nextSim);
+    }
+    activePlugin = plugin;
+    sim = nextSim;
+    await gpu.setGameShader(plugin.id, plugin.shaderCode, plugin.sceneFloats * 4);
+    sound.resetSyncBaseline(sim.getSnapshot().audio);
+  };
+
+  const startGameLevel = async (gameId = activePlugin.id, idx?: number): Promise<void> => {
+    await activateGame(gameId);
+    const prog = getGameProgress(store, activePlugin.id);
+    const clampedIdx = Math.max(0, Math.min(prog.highestUnlocked, idx ?? prog.highestUnlocked));
     resetRunFlags();
-    sim.loadLevel(currentLevelIdx);
+    sim.loadLevel(clampedIdx);
     applySolarAndTheme();
+    const snap = sim.getSnapshot();
+    sound.resetSyncBaseline(snap.audio);
+    renderHud(snap);
+    persistActiveRun(snap);
     sheets.setSheet('none');
   };
 
-  const startDaily = (dateKeyNum?: number): void => {
+  const startGameDaily = async (gameId = activePlugin.id, dateKeyNum?: number): Promise<void> => {
+    await activateGame(gameId);
     resetRunFlags();
     sim.loadDaily(dateKeyNum ?? dateKeyToNumber(currentDateKey));
     applySolarAndTheme();
+    const snap = sim.getSnapshot();
+    sound.resetSyncBaseline(snap.audio);
+    renderHud(snap);
+    persistActiveRun(snap);
     sheets.setSheet('none');
   };
 
-  const startRandom = (seed = Math.floor(Math.random() * 900_000) + 100): void => {
+  const restartCurrent = (): void => {
     resetRunFlags();
-    sim.loadRandom(seed);
-    applySolarAndTheme();
-    sheets.setSheet('none');
+    sim.restart();
+    const snap = sim.getSnapshot();
+    sound.resetSyncBaseline(snap.audio);
+    renderHud(snap);
+    persistActiveRun(snap);
+    markDirty();
   };
 
   sheets = createSheetsController({
     appVersion,
-    totalLevels: TOTAL_CAMPAIGN_LEVELS,
     store,
     appShell,
     sound,
     backend,
     gpu,
     installCtrl,
-    getLevelIdx: () => currentLevelIdx,
+    getActiveGameId: () => activePlugin.id,
     getDateKey: () => currentDateKey,
-    getBoardKey,
     getSnapshot: () => sim.getSnapshot(),
     getLocalSolarHours,
     applySolarAndTheme,
-    startCampaign,
-    startDaily,
-    startRandom,
+    startGameLevel,
+    startGameDaily,
+    restartCurrent,
   });
 
-  boardStage.addEventListener('pointerdown', (e) => {
-    if (sheets.getActiveSheet() !== 'none') return;
-    sound.unlock();
-    const rect = canvas.getBoundingClientRect();
-    const u = (e.clientX - rect.left) / Math.max(1, rect.width);
-    const v = (e.clientY - rect.top) / Math.max(1, rect.height);
-    const aspect = rect.width / Math.max(1, rect.height);
-    const hit = unprojectScreenToPlane(u, v, aspect, 0.16);
-    if (!hit || !sim.tapWorld(hit.wx, hit.wz)) return;
-
-    const snap = runSimStep(0);
-    const cell = snap.lastTapCell >= 0 ? sim.getCells()[snap.lastTapCell] : undefined;
-    if (cell) {
-      const { screenX, screenY } = projectWorldToScreen(cell.wx, cell.wy, cell.wz, aspect);
-      const label = snap.lastTapDeltaLit > 0 ? `+${snap.lastTapDeltaLit} LIT` : `${snap.lastTapDeltaLit}`;
-      spawnCallout(fxLayer, label, screenX * rect.width, screenY * rect.height, snap.lastTapDeltaLit > 0);
-    }
-    markDirty();
-  });
-
-  window.addEventListener('keydown', (e) => {
-    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) {
-      return;
-    }
-    if (e.key === 'Escape') {
-      sheets.setSheet(sheets.getActiveSheet() === 'none' ? 'menu' : 'none');
-    } else if (sheets.getActiveSheet() === 'none' && (e.key === 'u' || e.key === 'U' || (e.key === 'z' && (e.ctrlKey || e.metaKey)))) {
-      if (sim.undo()) {
-        runSimStep(0);
-        markDirty();
-      }
-    } else if (sheets.getActiveSheet() === 'none' && (e.key === 'h' || e.key === 'H')) {
-      if (sim.hint() >= 0) {
-        runSimStep(0);
-        markDirty();
-      }
-    } else if (sheets.getActiveSheet() === 'none' && (e.key === 'r' || e.key === 'R')) {
-      const snap = sim.getSnapshot();
-      if (snap.mode === 'daily') startDaily();
-      else if (snap.mode === 'random') startRandom(snap.seed);
-      else startCampaign(snap.levelIndex);
-    }
+  attachGameInputHandlers({
+    boardStage,
+    canvas,
+    sound,
+    store,
+    getSim: () => sim,
+    getActiveSheet: () => sheets.getActiveSheet(),
+    toggleMenuSheet: () => sheets.setSheet(sheets.getActiveSheet() === 'none' ? 'menu' : 'none'),
+    runSimStep,
+    persistActiveRun,
+    restartCurrent,
+    markDirty,
   });
 
   window.addEventListener('resize', () => {
@@ -351,27 +372,53 @@ async function boot(): Promise<void> {
 
   byId('btn-apply-update').addEventListener('click', () => void pwaUpdater.applyUpdate());
   byId('btn-hud-menu').addEventListener('click', () => sheets.setSheet('menu'));
+  byId('btn-hud-ranks').addEventListener('click', () => {
+    sheets.setReturnSheet('none');
+    const snap = sim.getSnapshot();
+    void sheets.openLeaderboardSheet(snap.mode === 'daily' ? 'daily' : 'progress');
+  });
+  byId('hud-mode').addEventListener('click', () => {
+    sheets.setReturnSheet('none');
+    sheets.openLevelsSheet(activePlugin.id);
+  });
+  byId('btn-hud-levels').addEventListener('click', () => {
+    sheets.setReturnSheet('none');
+    sheets.openLevelsSheet(activePlugin.id);
+  });
   byId('btn-hud-undo').addEventListener('click', () => {
     sound.unlock();
     if (sim.undo()) {
-      runSimStep(0);
+      const snap = runSimStep(0);
+      persistActiveRun(snap);
       markDirty();
     }
+  });
+  byId('btn-hud-reset').addEventListener('click', () => {
+    sound.unlock();
+    restartCurrent();
   });
   byId('btn-hud-hint').addEventListener('click', () => {
     sound.unlock();
     if (sim.hint() >= 0) {
-      runSimStep(0);
+      const snap = runSimStep(0);
+      persistActiveRun(snap);
       markDirty();
     }
   });
-  byId('btn-hud-ranks').addEventListener('click', () => void sheets.openLeaderboardSheet());
 
   installTestBridge({
     version: appVersion,
+    getActiveGameId: () => activePlugin.id,
+    selectGame: async (gameId) => {
+      await startGameLevel(gameId);
+    },
     getSnapshot: () => sim.getSnapshot(),
     getCells: () => sim.getCells(),
+    getNodes: () => sim.getNodes(),
+    getEdges: () => sim.getEdges(),
+    getProps: () => sim.getProps(),
     getScreen: () => sheets.getActiveSheet(),
+    getStoreSnapshot: () => structuredClone(store),
     getRendererDiagnostics: () => gpu.getDiagnostics(),
     getAudioDiagnostics: () => sound.getDiagnostics(),
     async stepTicks(ticks: number): Promise<SimSnapshot> {
@@ -386,13 +433,75 @@ async function boot(): Promise<void> {
         frameInFlight = false;
       }
     },
-    startCampaign,
-    startDaily,
-    startRandom,
+    startLevel(idx?: number): void {
+      const prog = getGameProgress(store, activePlugin.id);
+      const target = idx !== undefined ? Math.max(0, Math.floor(idx)) : prog.highestUnlocked;
+      resetRunFlags();
+      sim.loadLevel(target);
+      applySolarAndTheme();
+      const snap = sim.getSnapshot();
+      sound.resetSyncBaseline(snap.audio);
+      renderHud(snap);
+      persistActiveRun(snap);
+      sheets.setSheet('none');
+    },
+    startCampaign(idx?: number): void {
+      const prog = getGameProgress(store, activePlugin.id);
+      const target = idx !== undefined ? Math.max(0, Math.floor(idx)) : prog.highestUnlocked;
+      resetRunFlags();
+      sim.loadLevel(target);
+      applySolarAndTheme();
+      const snap = sim.getSnapshot();
+      sound.resetSyncBaseline(snap.audio);
+      renderHud(snap);
+      persistActiveRun(snap);
+      sheets.setSheet('none');
+    },
+    startDaily(dateKeyNum?: number): void {
+      resetRunFlags();
+      sim.loadDaily(dateKeyNum ?? dateKeyToNumber(currentDateKey));
+      applySolarAndTheme();
+      const snap = sim.getSnapshot();
+      sound.resetSyncBaseline(snap.audio);
+      renderHud(snap);
+      persistActiveRun(snap);
+      sheets.setSheet('none');
+    },
+    restart(): void {
+      restartCurrent();
+    },
     tapCell(idx: number): boolean {
-      const ok = sim.tapCell(idx);
+      const ok = sim.tapNode(idx);
       if (ok) {
-        runSimStep(0);
+        const snap = runSimStep(0);
+        persistActiveRun(snap);
+        markDirty();
+      }
+      return ok;
+    },
+    tapNode(idx: number): boolean {
+      const ok = sim.tapNode(idx);
+      if (ok) {
+        const snap = runSimStep(0);
+        persistActiveRun(snap);
+        markDirty();
+      }
+      return ok;
+    },
+    cycleEdge(edgeIdx: number): boolean {
+      const ok = sim.cycleEdge(edgeIdx);
+      if (ok) {
+        const snap = runSimStep(0);
+        persistActiveRun(snap);
+        markDirty();
+      }
+      return ok;
+    },
+    cycleEdgeByNodes(a: number, b: number): boolean {
+      const ok = sim.cycleEdgeByNodes(a, b);
+      if (ok) {
+        const snap = runSimStep(0);
+        persistActiveRun(snap);
         markDirty();
       }
       return ok;
@@ -400,7 +509,8 @@ async function boot(): Promise<void> {
     undo(): boolean {
       const ok = sim.undo();
       if (ok) {
-        runSimStep(0);
+        const snap = runSimStep(0);
+        persistActiveRun(snap);
         markDirty();
       }
       return ok;
@@ -408,7 +518,8 @@ async function boot(): Promise<void> {
     hint(): number {
       const h = sim.hint();
       if (h >= 0) {
-        runSimStep(0);
+        const snap = runSimStep(0);
+        persistActiveRun(snap);
         markDirty();
       }
       return h;
@@ -425,8 +536,21 @@ async function boot(): Promise<void> {
     simulatePwaUpdate(): void {
       pwaUpdater.simulateUpdateAvailable();
     },
+    getLeaderboardTab: () => sheets.getLeaderboardTab(),
+    async setLeaderboardTab(kind: LeaderboardKind): Promise<void> {
+      sheets.setReturnSheet('none');
+      await sheets.openLeaderboardSheet(kind);
+    },
     openSheet(name): void {
       if (name === 'settings') sheets.renderSettingsSheet();
+      if (name === 'levels') {
+        sheets.openLevelsSheet(activePlugin.id);
+        return;
+      }
+      if (name === 'rules') {
+        sheets.openRulesSheet(activePlugin.id);
+        return;
+      }
       if (name === 'profile') {
         sheets.openProfileSheet();
         return;
@@ -439,14 +563,33 @@ async function boot(): Promise<void> {
     },
   });
 
+  // Direct zero-tap resume into saved activeRun or highest unlocked sequential level
+  const initialProg = getGameProgress(store, activePlugin.id);
+  const savedRun = initialProg.activeRun;
+  if (savedRun && savedRun.mode === 'daily' && savedRun.dateKey === currentDateKey) {
+    sim.loadDaily(dateKeyToNumber(currentDateKey));
+    sim.restoreBoard(savedRun.edgeCounts, savedRun.hintCount);
+  } else if (savedRun && savedRun.mode === 'sequence') {
+    const lv = Math.max(0, Math.min(initialProg.highestUnlocked, savedRun.levelIndex));
+    sim.loadLevel(lv);
+    sim.restoreBoard(savedRun.edgeCounts, savedRun.hintCount);
+  } else {
+    sim.loadLevel(initialProg.highestUnlocked);
+  }
+
   applySolarAndTheme();
-  sheets.setSheet('menu');
+  const bootSnap = sim.getSnapshot();
+  sound.resetSyncBaseline(bootSnap.audio);
+  renderHud(bootSnap);
+  sheets.setSheet('none');
   renderFrame();
 
   if (config.leaderboard.mode === 'cloudflare' && config.leaderboard.apiBaseUrl) {
     void resolveTrustedDateKey(config.leaderboard.apiBaseUrl, config.leaderboard.requestTimeoutMs).then((key) => {
-      currentDateKey = key;
-      if (sheets.getActiveSheet() === 'menu') sheets.renderMenuSheet();
+      if (key !== currentDateKey) {
+        currentDateKey = key;
+        if (sheets.getActiveSheet() === 'menu') sheets.renderMenuSheet();
+      }
     });
     void backend.flushOutbox(store);
     void backend.syncProgress(store).then((ok) => {
