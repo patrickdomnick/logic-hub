@@ -87,6 +87,11 @@ func simBeginDrag(wx, wz float32) int32 {
 	return int32(eng.BeginDrag(wx, wz))
 }
 
+//go:wasmexport sim_hold_drag
+func simHoldDrag() int32 {
+	return boolToI32(eng.HoldDrag())
+}
+
 //go:wasmexport sim_update_drag
 func simUpdateDrag(wx, wz float32) int32 {
 	return int32(eng.UpdateDrag(wx, wz))

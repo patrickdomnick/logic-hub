@@ -34,6 +34,8 @@ type Engine struct {
 
 	RowPlaced [MaxGridDim]int
 	ColPlaced [MaxGridDim]int
+	RowFlash  [MaxGridDim]float32
+	ColFlash  [MaxGridDim]float32
 
 	Prob     BoardProblem
 	Solution [MaxCells]bool
@@ -164,11 +166,90 @@ func (e *Engine) applyGenerated(gen *BoardGen) {
 	e.DragPainting = false
 	e.DragPushedUndo = false
 
+	for i := 0; i < MaxGridDim; i++ {
+		e.RowFlash[i] = 0
+		e.ColFlash[i] = 0
+	}
+
+	// Compute orthogonal room adjacency and assign a zero-collision 6-coloring (5-degenerate planar guarantee)
+	var adj [MaxRooms][MaxRooms]bool
+	for r := 0; r < n; r++ {
+		for c := 0; c < n; c++ {
+			rm1 := gen.CellRoom[r*n+c]
+			if c+1 < n {
+				rm2 := gen.CellRoom[r*n+c+1]
+				if rm1 != rm2 {
+					adj[rm1][rm2] = true
+					adj[rm2][rm1] = true
+				}
+			}
+			if r+1 < n {
+				rm2 := gen.CellRoom[(r+1)*n+c]
+				if rm1 != rm2 {
+					adj[rm1][rm2] = true
+					adj[rm2][rm1] = true
+				}
+			}
+		}
+	}
+	var removed [MaxRooms]bool
+	var peelOrder [MaxRooms]int
+	for k := 0; k < e.RoomCount; k++ {
+		bestRm := -1
+		bestDeg := 999
+		for rm := 0; rm < e.RoomCount; rm++ {
+			if removed[rm] {
+				continue
+			}
+			deg := 0
+			for nb := 0; nb < e.RoomCount; nb++ {
+				if adj[rm][nb] && !removed[nb] {
+					deg++
+				}
+			}
+			if deg < bestDeg {
+				bestDeg = deg
+				bestRm = rm
+			}
+		}
+		if bestRm >= 0 {
+			removed[bestRm] = true
+			peelOrder[k] = bestRm
+		}
+	}
+	var roomColor [MaxRooms]int
 	for rm := 0; rm < MaxRooms; rm++ {
+		roomColor[rm] = -1
+	}
+	seedColorOff := int(e.Seed % 6)
+	for k := e.RoomCount - 1; k >= 0; k-- {
+		rm := peelOrder[k]
+		var used [6]bool
+		for nb := 0; nb < e.RoomCount; nb++ {
+			if adj[rm][nb] && roomColor[nb] >= 0 && roomColor[nb] < 6 {
+				used[roomColor[nb]] = true
+			}
+		}
+		chosen := (rm*2 + seedColorOff) % 6
+		for off := 0; off < 6; off++ {
+			cand := (chosen + off) % 6
+			if !used[cand] {
+				chosen = cand
+				break
+			}
+		}
+		roomColor[rm] = chosen
+	}
+
+	for rm := 0; rm < MaxRooms; rm++ {
+		cIdx := 0
+		if rm < e.RoomCount && roomColor[rm] >= 0 {
+			cIdx = roomColor[rm]
+		}
 		e.Rooms[rm] = RoomState{
 			Quota:     gen.RoomQuota[rm],
 			BadgeCell: -1,
-			TintSeed:  float32((rm*7 + 3) % 11) / 10.0,
+			TintSeed:  float32(cIdx),
 		}
 	}
 
@@ -251,6 +332,10 @@ func (e *Engine) RestartLevel() {
 		e.Cells[i].FlashTimer = 0
 		e.Cells[i].LiftY = 0
 	}
+	for i := 0; i < MaxGridDim; i++ {
+		e.RowFlash[i] = 0
+		e.ColFlash[i] = 0
+	}
 	e.Phase = core.PhasePlaying
 	e.VictoryT = 0
 	e.UndoCount = 0
@@ -304,6 +389,11 @@ func (e *Engine) isAnimating() bool {
 	if e.AlertTimer > 0 || e.HintPulseTimer > 0 {
 		return true
 	}
+	for i := 0; i < e.GridN; i++ {
+		if e.RowFlash[i] > 0 || e.ColFlash[i] > 0 {
+			return true
+		}
+	}
 	total := e.GridN * e.GridN
 	for i := 0; i < total; i++ {
 		c := e.Cells[i]
@@ -341,6 +431,20 @@ func (e *Engine) Step(dt float32) {
 		e.HintPulseTimer -= dt
 		if e.HintPulseTimer <= 0 {
 			e.HintPulseTimer = 0
+		}
+	}
+	for i := 0; i < e.GridN; i++ {
+		if e.RowFlash[i] > 0 {
+			e.RowFlash[i] -= dt
+			if e.RowFlash[i] < 0 {
+				e.RowFlash[i] = 0
+			}
+		}
+		if e.ColFlash[i] > 0 {
+			e.ColFlash[i] -= dt
+			if e.ColFlash[i] < 0 {
+				e.ColFlash[i] = 0
+			}
 		}
 	}
 	if e.Phase == core.PhaseComplete && e.VictoryT < 1.0 {
@@ -407,12 +511,12 @@ func (e *Engine) ComputeHint() int {
 	}
 	e.HintCell = cellIdx
 	e.HintAction = act
-	e.HintPulseTimer = 3.0
+	e.HintPulseTimer = 3.5
 	e.HintCount++
 	e.HintEvents++
 	e.AlertKind = AlertNone
 	e.AlertTimer = 0
-	e.Cells[cellIdx].FlashTimer = 0.65
+	e.Cells[cellIdx].FlashTimer = 3.5
 	e.Settled = false
 	e.syncBuffers()
 	return cellIdx

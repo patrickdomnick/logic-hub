@@ -24,14 +24,66 @@ struct SceneData {
 @group(0) @binding(0) var<uniform> uRender : RenderUniforms;
 @group(0) @binding(1) var<storage, read> scene : SceneData;
 
-fn getLineCount(baseVec : i32, idx : i32) -> i32 {
+fn getLineRaw(baseVec : i32, idx : i32) -> f32 {
   let v = scene.lines[baseVec + (idx / 4)];
   let slot = idx % 4;
-  var f : f32 = v.x;
-  if (slot == 1) { f = v.y; }
-  else if (slot == 2) { f = v.z; }
-  else if (slot == 3) { f = v.w; }
-  return i32(f + 0.5);
+  if (slot == 1) { return v.y; }
+  if (slot == 2) { return v.z; }
+  if (slot == 3) { return v.w; }
+  return v.x;
+}
+
+fn getLineCount(baseVec : i32, idx : i32) -> i32 {
+  return i32(floor(getLineRaw(baseVec, idx) + 0.001));
+}
+
+fn getLineFlash(baseVec : i32, idx : i32) -> f32 {
+  let f = getLineRaw(baseVec, idx);
+  let cnt = floor(f + 0.001);
+  return clamp((f - cnt) * 2.0833333, 0.0, 1.0);
+}
+
+fn roomTintColor(
+  colorIdx : i32,
+  themeIdx : i32,
+  cDeck : vec3<f32>,
+  cPlate : vec3<f32>,
+) -> vec3<f32> {
+  var srgb = vec3<f32>(0.42, 0.56, 0.72); // 0: Mineral Slate Blue
+  if (colorIdx == 1) {
+    srgb = vec3<f32>(0.74, 0.45, 0.39);    // 1: Warm Terracotta Rose
+  } else if (colorIdx == 2) {
+    srgb = vec3<f32>(0.40, 0.62, 0.49);    // 2: Celadon Sage
+  } else if (colorIdx == 3) {
+    srgb = vec3<f32>(0.71, 0.60, 0.36);    // 3: Amber Limestone
+  } else if (colorIdx == 4) {
+    srgb = vec3<f32>(0.58, 0.45, 0.68);    // 4: Plum Quartz
+  } else if (colorIdx == 5) {
+    srgb = vec3<f32>(0.34, 0.60, 0.65);    // 5: Deep Verdigris Teal
+  }
+  let pigment = toLinear(srgb);
+  let deckLuma = dot(cDeck, vec3<f32>(0.2126, 0.7152, 0.0722));
+  let isDarkTheme = deckLuma < 0.12 || themeIdx == 1;
+  let themeBase = mix(cDeck * 1.28, cPlate * 1.04, 0.36);
+  let scaledPigment = select(pigment * 0.90, pigment * 0.56, isDarkTheme);
+  let strength = select(0.62, 0.60, isDarkTheme);
+  return mix(themeBase, scaledPigment, strength);
+}
+
+fn evalHintStarSdf(q : vec2<f32>) -> f32 {
+  let ax = abs(q.x);
+  let ay = abs(q.y);
+  let rx = abs(q.x * 0.70710678 + q.y * 0.70710678);
+  let ry = abs(-q.x * 0.70710678 + q.y * 0.70710678);
+  let tA = clamp(1.0 - ax / 0.35, 0.0, 1.0);
+  let tB = clamp(1.0 - ay / 0.35, 0.0, 1.0);
+  let tC = clamp(1.0 - rx / 0.29, 0.0, 1.0);
+  let tD = clamp(1.0 - ry / 0.29, 0.0, 1.0);
+  let dA = max(ax - 0.33, ay - (0.012 + 0.054 * tA));
+  let dB = max(ay - 0.33, ax - (0.012 + 0.054 * tB));
+  let dC = max(rx - 0.27, ry - (0.010 + 0.044 * tC));
+  let dD = max(ry - 0.27, rx - (0.010 + 0.044 * tD));
+  return min(min(dA, dB), min(dC, dD));
 }
 
 fn sdChamberDigit(p : vec2<f32>, digit : i32) -> f32 {
@@ -116,9 +168,9 @@ fn computeChamberShadow(
       let kind = i32(cl.a.y + 0.5);
       let mark = i32(cl.a.z + 0.5);
       let anim = cl.b.y;
-      if (kind == 1) {
-        let sp = p.xz + shOff * 0.048;
-        let d = sdBox2(sp - vec2<f32>(cx, cz), vec2<f32>(cs * 0.36));
+      if (kind == 1 || (kind == 2 && mark == 2)) {
+        let sp = p.xz + shOff * select(0.042, 0.048, kind == 1);
+        let d = sdBox2(sp - vec2<f32>(cx, cz), vec2<f32>(cs * select(0.32, 0.36, kind == 1)));
         occ = min(occ, smoothstep(-0.02, 0.07, d));
       } else if (mark == 2 && anim > 0.1) {
         let sp = p.xz + shOff * (0.044 + cl.b.w * 0.5);
@@ -145,6 +197,7 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
   let cs        = max(scene.h0.z, 0.2);
   let boardOffZ = scene.h0.w;
   let phase     = i32(scene.h1.z + 0.5);
+  let themeIdx  = i32(scene.h1.w + 0.5);
   let victoryT  = scene.h2.x;
   let waveRad   = scene.h2.y;
   let halfW     = scene.h2.z;
@@ -160,7 +213,7 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
   let cPlate   = toLinear(scene.pal[3].rgb);
   let cAccent  = toLinear(scene.pal[4].rgb);
   let cGold    = toLinear(scene.pal[5].rgb);
-  let cCrimson = toLinear(vec3<f32>(0.96, 0.24, 0.30));
+  let cCrimson = toLinear(vec3<f32>(0.95, 0.08, 0.12));
   let cIvory   = mix(toLinear(vec3<f32>(0.93, 0.94, 0.97)), cPlate, 0.14);
 
   var bestT : f32 = 1e9;
@@ -192,13 +245,14 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
       let rmId = clamp(i32(cl.a.x + 0.5), 0, 15);
       let kind = i32(cl.a.y + 0.5);
       let mark = i32(cl.a.z + 0.5);
+      let wallMask = i32(cl.a.w + 0.5);
       let flags = i32(cl.b.x + 0.5);
       let anim = cl.b.y;
       let flashT = cl.b.z;
 
       let rm = scene.rooms[rmId];
       let rmQuota = i32(rm.x + 0.5);
-      let tintSeed = rm.z;
+      let colorIdx = clamp(i32(rm.z + 0.5), 0, 5);
 
       let cx = (f32(cc) - f32(n - 1) * 0.5) * cs;
       let cz = (f32(rr) - f32(n - 1) * 0.5) * cs + boardOffZ;
@@ -208,16 +262,22 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
       let gridLine = smoothstep(0.45, 0.495, cellBorder);
       let grain = valueNoise(lp * 20.0);
 
-      var floorCol = mix(cDeck * 1.38, cPlate * 1.12, 0.24 + 0.16 * tintSeed) * (0.94 + 0.12 * grain);
-      if (rmQuota == 1) {
-        floorCol = mix(floorCol, cGold * 0.65, 0.12);
-      } else if (rmQuota == 3) {
-        floorCol = mix(floorCol, cAccent * 0.58, 0.12);
-      }
+      var floorCol = roomTintColor(colorIdx, themeIdx, cDeck, cPlate) * (0.94 + 0.12 * grain);
       if ((flags & 2) != 0) {
-        floorCol = mix(floorCol, cAccent * 0.50, 0.14);
+        floorCol = mix(floorCol, cAccent * 0.45 + cGold * 0.35, 0.08);
+        hitEmissive += mix(cAccent, cGold, 0.32) * (0.035 + 0.055 * smoothstep(0.32, 0.47, cellBorder));
       }
-      floorCol = mix(floorCol, cFrame * 0.72, gridLine * 0.34);
+      floorCol = mix(floorCol, cFrame * 0.60, gridLine * 0.32);
+
+      // Room boundary contact shadow groove next to interior walls
+      var wallGroove : f32 = 0.0;
+      if ((wallMask & 1) != 0 && q.y < -0.35) { wallGroove = max(wallGroove, smoothstep(-0.35, -0.49, q.y)); }
+      if ((wallMask & 2) != 0 && q.x >  0.35) { wallGroove = max(wallGroove, smoothstep( 0.35,  0.49, q.x)); }
+      if ((wallMask & 4) != 0 && q.y >  0.35) { wallGroove = max(wallGroove, smoothstep( 0.35,  0.49, q.y)); }
+      if ((wallMask & 8) != 0 && q.x < -0.35) { wallGroove = max(wallGroove, smoothstep(-0.35, -0.49, q.x)); }
+      if (wallGroove > 0.0) {
+        floorCol = mix(floorCol, cFrame * 0.22, wallGroove * 0.42);
+      }
 
       // Linked Pad floor rune ring inlay
       if (kind == 3 || kind == 4) {
@@ -229,15 +289,21 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
         hitEmissive += linkCol * runeMask * 0.34;
       }
 
-      // Special 1 / 3 Room carved corner numeral badge
+      // Special 1 / 3 Room dark slate medallion + crisp numeral badge
       if ((flags & 64) != 0 && (rmQuota == 1 || rmQuota == 3)) {
-        let bq = vec2<f32>((q.x + 0.26) * 4.5, (-q.y - 0.25) * 4.5);
-        if (abs(bq.x) < 0.7 && abs(bq.y) < 0.7) {
+        let bq = vec2<f32>((q.x + 0.23) * 3.25, (-q.y - 0.23) * 3.25);
+        let coinD = length(bq);
+        if (coinD < 0.68) {
+          let coinBody = 1.0 - smoothstep(0.56, 0.66, coinD);
+          let coinRim = (1.0 - smoothstep(0.0, 0.08, abs(coinD - 0.55))) * coinBody;
+          let badgeCol = select(cGold * 1.12, mix(cAccent, cIvory, 0.42), rmQuota == 3);
+          let slateCol = mix(cFrame * 0.26, toLinear(vec3<f32>(0.08, 0.10, 0.14)), 0.55);
+          floorCol = mix(floorCol, slateCol, coinBody * 0.90);
+          floorCol = mix(floorCol, badgeCol, coinRim * 0.72);
           let dDig = sdChamberDigit(bq, rmQuota);
-          let digMask = 1.0 - smoothstep(0.06, 0.12, dDig);
-          let badgeCol = select(cGold, cAccent, rmQuota == 3);
-          floorCol = mix(floorCol, badgeCol, digMask * 0.92);
-          hitEmissive += badgeCol * digMask * 0.24;
+          let digMask = 1.0 - smoothstep(0.075, 0.135, dDig);
+          floorCol = mix(floorCol, badgeCol, digMask * 0.96);
+          hitEmissive += badgeCol * (digMask * 0.32 + coinRim * 0.14);
         }
       }
 
@@ -247,11 +313,14 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
         let arm = 0.23 * sScale;
         let dx1 = sdSegment(q, vec2<f32>(-arm, -arm), vec2<f32>(arm, arm));
         let dx2 = sdSegment(q, vec2<f32>(-arm, arm), vec2<f32>(arm, -arm));
-        let xMask = 1.0 - smoothstep(0.036, 0.062, min(dx1, dx2));
-        floorCol = mix(floorCol, cPlate * 1.55 + vec3<f32>(0.08), xMask * 0.88);
+        let dCross = min(dx1, dx2);
+        let outlineMask = 1.0 - smoothstep(0.056, 0.084, dCross);
+        let xMask = 1.0 - smoothstep(0.036, 0.060, dCross);
+        floorCol = mix(floorCol, cFrame * 0.24, outlineMask * 0.45);
+        floorCol = mix(floorCol, mix(cIvory, cPlate * 1.3, 0.35), xMask * 0.92);
       } else if (mark == 0 && (flags & 1) != 0) {
         let dotMask = 1.0 - smoothstep(0.055, 0.082, length(q));
-        floorCol = mix(floorCol, cFrame * 1.4, dotMask * 0.52);
+        floorCol = mix(floorCol, cFrame * 0.38, dotMask * 0.56);
       }
 
       // Hover rim highlight
@@ -259,13 +328,43 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
         let hovMask = smoothstep(0.36, 0.45, cellBorder) * (1.0 - smoothstep(0.45, 0.50, cellBorder));
         hitEmissive += cGold * hovMask * 0.30;
       }
-      // Hint ring (16 = place, 32 = remove) & Error flash (4)
-      if ((flags & 16) != 0 || (flags & 32) != 0) {
-        let isRem = (flags & 32) != 0;
-        let hCol = select(cGold, cCrimson, isRem);
-        let pulse = select(0.55, 0.65 + 0.35 * sin(flashT * 9.0), flashT > 0.01);
-        let ringM = smoothstep(0.30, 0.36, cellBorder) * (1.0 - smoothstep(0.40, 0.46, cellBorder));
-        hitEmissive += hCol * ringM * 0.72 * pulse;
+
+      // Row / Column 2nd-Prism completion sweep (0.65s short flash)
+      let rFlash = getLineFlash(0, rr);
+      let cFlash = getLineFlash(3, cc);
+      if (rFlash > 0.005) {
+        let sweepX = clamp(1.0 - rFlash, 0.0, 1.0) * 2.0 - 1.0;
+        let bandR = exp(-pow(lp.x / max(halfW, 0.2) - sweepX, 2.0) * 6.5) * rFlash;
+        let bandMaskY = 1.0 - smoothstep(0.32, 0.50, abs(q.y));
+        let rGlow = (0.34 * rFlash + 0.52 * bandR) * smoothstep(0.0, 0.14, rFlash) * bandMaskY;
+        hitEmissive += mix(cGold, cAccent, 0.35) * rGlow;
+        floorCol = mix(floorCol, mix(cGold, cIvory, 0.40), clamp(rGlow * 0.45, 0.0, 0.55));
+      }
+      if (cFlash > 0.005) {
+        let sweepZ = clamp(1.0 - cFlash, 0.0, 1.0) * 2.0 - 1.0;
+        let bandC = exp(-pow(lp.y / max(halfH, 0.2) - sweepZ, 2.0) * 6.5) * cFlash;
+        let bandMaskX = 1.0 - smoothstep(0.32, 0.50, abs(q.x));
+        let cGlow = (0.34 * cFlash + 0.52 * bandC) * smoothstep(0.0, 0.14, cFlash) * bandMaskX;
+        hitEmissive += mix(cGold, cAccent, 0.35) * cGlow;
+        floorCol = mix(floorCol, mix(cGold, cIvory, 0.40), clamp(cGlow * 0.45, 0.0, 0.55));
+      }
+
+      // Unmistakable Visual Hint Overlay (16 = golden place target + 8-point star, 32 = crimson wrong-prism halo)
+      if ((flags & 16) != 0) {
+        let pulse = select(1.0, 1.0 + 0.42 * sin(flashT * 7.5), flashT > 0.01);
+        let frameMask = smoothstep(0.28, 0.34, cellBorder) * (1.0 - smoothstep(0.45, 0.495, cellBorder));
+        let dStar = evalHintStarSdf(q);
+        let starMask = 1.0 - smoothstep(-0.008, 0.016, dStar);
+        let starOutline = (1.0 - smoothstep(0.016, 0.044, dStar)) * (1.0 - starMask);
+        floorCol = mix(floorCol, cGold * 1.05, 0.36);
+        floorCol = mix(floorCol, cFrame * 0.20, starOutline * 0.85);
+        floorCol = mix(floorCol, mix(cGold, cIvory, 0.42), starMask * 0.96);
+        hitEmissive += cGold * (0.18 + 0.68 * frameMask + 0.92 * starMask) * pulse;
+      } else if ((flags & 32) != 0) {
+        let pulse = select(1.0, 1.0 + 0.45 * sin(flashT * 8.0), flashT > 0.01);
+        let ringM = smoothstep(0.24, 0.30, cellBorder) * (1.0 - smoothstep(0.44, 0.49, cellBorder));
+        floorCol = mix(floorCol, cCrimson * 0.80, 0.36);
+        hitEmissive += cCrimson * (0.18 + 0.46 * ringM) * pulse;
       } else if ((flags & 4) != 0 && flashT > 0.01) {
         let eMask = 1.0 - smoothstep(0.28, 0.46, cellBorder);
         hitEmissive += cCrimson * clamp(flashT * 1.4, 0.0, 1.0) * eMask * 0.65;
@@ -343,22 +442,23 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
             hitRough = 0.18;
           }
         }
-        // Subtle 2-pip indicators along Top (cols) & Left (rows) top faces
+        // Permanent 2-pip indicators along Top (cols) & Left (rows) top faces + brief flare on completion
         if (!isSide && fi == 0 && abs(hp.x) < halfW) {
           let colF = (hp.x + halfW) / cs;
           let cc = clamp(i32(floor(colF)), 0, n - 1);
           let fx = (fract(colF) - 0.5) * cs;
           let fz = hp.z - (boardOffZ - innerZ - 0.095);
           let cCnt = getLineCount(3, cc);
+          let cFlash = getLineFlash(3, cc);
           let dP0 = length(vec2<f32>(fx + 0.042, fz));
           let dP1 = length(vec2<f32>(fx - 0.042, fz));
           let pipIdx = select(1, 0, dP0 < dP1);
           let dPip = min(dP0, dP1);
-          if (dPip < 0.024) {
+          if (dPip < 0.025) {
             let pipGlow = select(cGold, cAccent, cCnt == 2);
             if (pipIdx < cCnt) {
-              hitAlbedo = pipGlow;
-              hitEmissive = pipGlow * 0.42;
+              hitAlbedo = mix(pipGlow, cIvory, cFlash * 0.45);
+              hitEmissive = pipGlow * (0.42 + cFlash * 0.72);
             } else {
               hitAlbedo = cDeck * 0.65;
             }
@@ -369,15 +469,16 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
           let fz = (fract(rowF) - 0.5) * cs;
           let fx = hp.x - (-innerX - 0.095);
           let rCnt = getLineCount(0, rr);
+          let rFlash = getLineFlash(0, rr);
           let dP0 = length(vec2<f32>(fx, fz + 0.042));
           let dP1 = length(vec2<f32>(fx, fz - 0.042));
           let pipIdx = select(1, 0, dP0 < dP1);
           let dPip = min(dP0, dP1);
-          if (dPip < 0.024) {
+          if (dPip < 0.025) {
             let pipGlow = select(cGold, cAccent, rCnt == 2);
             if (pipIdx < rCnt) {
-              hitAlbedo = pipGlow;
-              hitEmissive = pipGlow * 0.42;
+              hitAlbedo = mix(pipGlow, cIvory, rFlash * 0.45);
+              hitEmissive = pipGlow * (0.42 + rFlash * 0.72);
             } else {
               hitAlbedo = cDeck * 0.65;
             }
@@ -401,6 +502,7 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
       let kind = i32(cl.a.y + 0.5);
       let mark = i32(cl.a.z + 0.5);
       let wallMask = i32(cl.a.w + 0.5);
+      let flags = i32(cl.b.x + 0.5);
       let anim = cl.b.y;
       let flashT = cl.b.z;
       let liftY = cl.b.w;
@@ -408,8 +510,8 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
       // 3a. Interior East Room Wall
       if (cc < n - 1 && (wallMask & 2) != 0) {
         let wx = cx + cs * 0.5;
-        let wh : f32 = 0.044;
-        let wt : f32 = 0.026;
+        let wh : f32 = 0.054;
+        let wt : f32 = 0.032;
         let wl = cs * 0.5 + wt;
         let wmin = vec3<f32>(wx - wt, -0.015, cz - wl);
         let wmax = vec3<f32>(wx + wt, wh, cz + wl);
@@ -420,9 +522,12 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
           let rawN = boxNormal(hp, wmin, wmax);
           let isSide = abs(rawN.y) < 0.5;
           hitN = select(rawN, normalize(vec3<f32>(rawN.x * 0.5, 0.86, rawN.z * 0.5)), isSide);
-          hitAlbedo = mix(cFrame * 1.12, cGold * 0.72, 0.14);
-          hitRough = 0.28;
-          hitMetal = 0.24;
+          let wallBase = mix(cFrame * 0.24, toLinear(vec3<f32>(0.08, 0.10, 0.15)), 0.55);
+          let wallTop = mix(wallBase, cPlate * 0.34, 0.34);
+          let wallSide = wallBase * 0.72;
+          hitAlbedo = select(wallTop, wallSide, isSide);
+          hitRough = 0.34;
+          hitMetal = select(0.28, 0.18, isSide);
           hitEmissive = vec3<f32>(0.0);
           hitKind = 4;
         }
@@ -431,8 +536,8 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
       // 3b. Interior South Room Wall
       if (rr < n - 1 && (wallMask & 4) != 0) {
         let wz = cz + cs * 0.5;
-        let wh : f32 = 0.044;
-        let wt : f32 = 0.026;
+        let wh : f32 = 0.054;
+        let wt : f32 = 0.032;
         let wl = cs * 0.5 + wt;
         let wmin = vec3<f32>(cx - wl, -0.015, wz - wt);
         let wmax = vec3<f32>(cx + wl, wh, wz + wt);
@@ -443,9 +548,12 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
           let rawN = boxNormal(hp, wmin, wmax);
           let isSide = abs(rawN.y) < 0.5;
           hitN = select(rawN, normalize(vec3<f32>(rawN.x * 0.5, 0.86, rawN.z * 0.5)), isSide);
-          hitAlbedo = mix(cFrame * 1.12, cGold * 0.72, 0.14);
-          hitRough = 0.28;
-          hitMetal = 0.24;
+          let wallBase = mix(cFrame * 0.24, toLinear(vec3<f32>(0.08, 0.10, 0.15)), 0.55);
+          let wallTop = mix(wallBase, cPlate * 0.34, 0.34);
+          let wallSide = wallBase * 0.72;
+          hitAlbedo = select(wallTop, wallSide, isSide);
+          hitRough = 0.34;
+          hitMetal = select(0.28, 0.18, isSide);
           hitEmissive = vec3<f32>(0.0);
           hitKind = 4;
         }
@@ -476,65 +584,132 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
         }
       }
 
-      // 3d. Faceted 3D Star Prism (markState == 2)
+      // 3d. Starting Bolted Lock Block (kind == 2) vs Player Crystalline Star Prism (mark == 2 && kind != 2)
       if (mark == 2 && anim > 0.04) {
         let scale = clamp(anim, 0.05, 1.0);
-        let radBase = cs * 0.29 * scale;
-        let cylY0 = liftY - 0.005;
-        let cylY1 = liftY + 0.022 * scale;
-        let cylHit = intersectCylinderY(ro, rd, cx, cz, cylY0, cylY1, radBase);
-        if (cylHit.x < bestT) {
-          bestT = cylHit.x;
-          let hp = ro + rd * cylHit.x;
-          if (cylHit.y > 0.5) {
-            hitN = vec3<f32>(0.0, 1.0, 0.0);
-          } else {
-            hitN = normalize(vec3<f32>(hp.x - cx, 0.18, hp.z - cz));
+        if (kind == 2) {
+          // Bolted 4-rivet square bronze-steel anchor plate
+          let hsPlate = cs * 0.33 * scale;
+          let pmin = vec3<f32>(cx - hsPlate, -0.005, cz - hsPlate);
+          let pmax = vec3<f32>(cx + hsPlate, 0.024 * scale, cz + hsPlate);
+          let tPlate = intersectAABB(ro, invRd, pmin, pmax);
+          if (tPlate.x > 0.0 && tPlate.x <= tPlate.y && tPlate.x < bestT) {
+            bestT = tPlate.x;
+            let hp = ro + rd * tPlate.x;
+            hitN = boxNormal(hp, pmin, pmax);
+            hitKind = 3;
+            let lx = (hp.x - cx) / max(hsPlate, 1e-4);
+            let lz = (hp.z - cz) / max(hsPlate, 1e-4);
+            let isBolt = abs(hitN.y) > 0.5 && length(vec2<f32>(abs(lx), abs(lz)) - vec2<f32>(0.70, 0.70)) < 0.14;
+            let border = max(abs(lx), abs(lz));
+            let rim = smoothstep(0.80, 0.94, border);
+            let steel = mix(cFrame * 0.34, cGold * 0.55, rim * 0.32);
+            hitAlbedo = select(steel, cGold, isBolt);
+            hitMetal = select(0.55, 0.88, isBolt);
+            hitRough = select(0.32, 0.18, isBolt);
+            hitEmissive = vec3<f32>(0.0);
           }
-          hitKind = 3;
-          let isGiven = kind == 2;
-          hitAlbedo = select(mix(cPlate, cAccent, 0.35), cGold, isGiven);
-          hitMetal = select(0.55, 0.82, isGiven);
-          hitRough = 0.22;
-          hitEmissive = select(cAccent * 0.12, cGold * 0.16, isGiven);
-        }
 
-        // Crossed 8-arm Star Prism rays (0 deg & 45 deg rotated prism bars)
-        let starY0 = cylY1 - 0.002;
-        let starY1 = cylY1 + 0.068 * scale;
-        let armL = cs * 0.31 * scale;
-        let armW = cs * 0.13 * scale;
-        let hitA = intersectRotatedBox(ro, rd, cx, cz, starY0, starY1, armL, armW, 1.0, 0.0);
-        let hitB = intersectRotatedBox(ro, rd, cx, cz, starY0, starY1, armW, armL, 1.0, 0.0);
-        let hitC = intersectRotatedBox(ro, rd, cx, cz, starY0, starY1, armL * 0.92, armW * 0.92, 0.70710678, 0.70710678);
-        let hitD = intersectRotatedBox(ro, rd, cx, cz, starY0, starY1, armW * 0.92, armL * 0.92, 0.70710678, 0.70710678);
-
-        var bestStar = hitA;
-        if (hitB.x < bestStar.x) { bestStar = hitB; }
-        if (hitC.x < bestStar.x) { bestStar = hitC; }
-        if (hitD.x < bestStar.x) { bestStar = hitD; }
-
-        if (bestStar.x < bestT) {
-          bestT = bestStar.x;
-          let sn = bestStar.yzw;
-          hitN = normalize(vec3<f32>(sn.x, max(sn.y, 0.28), sn.z));
-          hitKind = 3;
-          let isLink = kind == 3 || kind == 4;
-          var starCol = mix(cAccent, cIvory, 0.42);
-          if (kind == 2) {
-            starCol = mix(cGold, cIvory, 0.35);
-          } else if (isLink) {
-            starCol = mix(evalLinkColor(kind, cGold, cAccent), cIvory, 0.28);
+          // Heavy dark-bronze beveled anchor plinth
+          let hsPlinth = cs * 0.21 * scale;
+          let bmin = vec3<f32>(cx - hsPlinth, 0.022 * scale, cz - hsPlinth);
+          let bmax = vec3<f32>(cx + hsPlinth, 0.062 * scale, cz + hsPlinth);
+          let tPlinth = intersectAABB(ro, invRd, bmin, bmax);
+          if (tPlinth.x > 0.0 && tPlinth.x <= tPlinth.y && tPlinth.x < bestT) {
+            bestT = tPlinth.x;
+            let hp = ro + rd * tPlinth.x;
+            let rawN = boxNormal(hp, bmin, bmax);
+            let isSide = abs(rawN.y) < 0.5;
+            hitN = select(rawN, normalize(vec3<f32>(rawN.x * 0.45, 0.89, rawN.z * 0.45)), isSide);
+            hitKind = 3;
+            hitAlbedo = mix(cFrame * 0.44, cGold * 0.62, 0.36);
+            hitMetal = 0.72;
+            hitRough = 0.26;
+            hitEmissive = vec3<f32>(0.0);
           }
-          hitAlbedo = starCol;
-          hitMetal = 0.38;
-          hitRough = 0.18;
-          let prismWave = select(0.24, 0.36 + 0.16 * sin(elapsed * 4.2 - (cx + cz) * 1.4), phase == 1);
-          hitEmissive = starCol * prismWave;
-          if (flashT > 0.01) {
-            let flags = i32(cl.b.x + 0.5);
-            let fCol = select(cCrimson, cGold, (flags & 16) != 0);
-            hitEmissive += fCol * clamp(flashT * 1.4, 0.0, 1.0) * 0.55;
+
+          // Antique-gold 45-deg rotated Diamond Lock Crest
+          let hsCrest = cs * 0.165 * scale;
+          let crestHit = intersectRotatedBox(
+            ro, rd, cx, cz, 0.060 * scale, 0.088 * scale, hsCrest, hsCrest, 0.70710678, 0.70710678
+          );
+          if (crestHit.x < bestT) {
+            bestT = crestHit.x;
+            let sn = crestHit.yzw;
+            hitN = normalize(vec3<f32>(sn.x, max(sn.y, 0.30), sn.z));
+            hitKind = 3;
+            let hp = ro + rd * crestHit.x;
+            let dx = (hp.x - cx) / max(hsCrest, 1e-4);
+            let dz = (hp.z - cz) / max(hsCrest, 1e-4);
+            let keySlot = max(abs(dx), abs(dz)) < 0.32;
+            hitAlbedo = select(mix(cGold * 0.92, cIvory * 0.78, 0.20), cFrame * 0.30, keySlot);
+            hitMetal = select(0.86, 0.45, keySlot);
+            hitRough = select(0.18, 0.34, keySlot);
+            hitEmissive = select(cGold * 0.14, vec3<f32>(0.0), keySlot);
+          }
+        } else {
+          // Player-Placed Crystalline 8-Ray Star Prism
+          let isWrong = (flags & 32) != 0;
+          let remPulse = select(0.58, 0.75 + 0.35 * sin(flashT * 8.0), flashT > 0.01);
+          let radBase = cs * 0.19 * scale;
+          let cylY0 = liftY - 0.005;
+          let cylY1 = liftY + 0.022 * scale;
+          let cylHit = intersectCylinderY(ro, rd, cx, cz, cylY0, cylY1, radBase);
+          if (cylHit.x < bestT) {
+            bestT = cylHit.x;
+            let hp = ro + rd * cylHit.x;
+            if (cylHit.y > 0.5) {
+              hitN = vec3<f32>(0.0, 1.0, 0.0);
+            } else {
+              hitN = normalize(vec3<f32>(hp.x - cx, 0.18, hp.z - cz));
+            }
+            hitKind = 3;
+            let baseCol = mix(cPlate, cAccent, 0.42);
+            hitAlbedo = select(baseCol, cCrimson * 0.92, isWrong);
+            hitMetal = 0.58;
+            hitRough = 0.20;
+            hitEmissive = select(cAccent * 0.14, cCrimson * (0.24 + 0.30 * remPulse), isWrong);
+          }
+
+          // Crossed 8-arm Star Prism rays (0 deg & 45 deg crisp compass crystal bars)
+          let starY0 = cylY1 - 0.002;
+          let starY1 = cylY1 + 0.072 * scale;
+          let armL = cs * 0.35 * scale;
+          let armW = cs * 0.068 * scale;
+          let hitA = intersectRotatedBox(ro, rd, cx, cz, starY0, starY1, armL, armW, 1.0, 0.0);
+          let hitB = intersectRotatedBox(ro, rd, cx, cz, starY0, starY1, armW, armL, 1.0, 0.0);
+          let hitC = intersectRotatedBox(ro, rd, cx, cz, starY0, starY1, armL * 0.84, armW * 0.84, 0.70710678, 0.70710678);
+          let hitD = intersectRotatedBox(ro, rd, cx, cz, starY0, starY1, armW * 0.84, armL * 0.84, 0.70710678, 0.70710678);
+
+          var bestStar = hitA;
+          if (hitB.x < bestStar.x) { bestStar = hitB; }
+          if (hitC.x < bestStar.x) { bestStar = hitC; }
+          if (hitD.x < bestStar.x) { bestStar = hitD; }
+
+          if (bestStar.x < bestT) {
+            bestT = bestStar.x;
+            let sn = bestStar.yzw;
+            hitN = normalize(vec3<f32>(sn.x, max(sn.y, 0.28), sn.z));
+            hitKind = 3;
+            let isLink = kind == 3 || kind == 4;
+            var starCol = mix(cAccent, cIvory, 0.44);
+            if (isLink) {
+              starCol = mix(evalLinkColor(kind, cGold, cAccent), cIvory, 0.30);
+            }
+            if (isWrong) {
+              starCol = cCrimson * 0.92;
+            }
+            hitAlbedo = starCol;
+            hitMetal = 0.36;
+            hitRough = 0.16;
+            let prismWave = select(0.26, 0.38 + 0.16 * sin(elapsed * 4.2 - (cx + cz) * 1.4), phase == 1);
+            hitEmissive = starCol * prismWave;
+            if (isWrong) {
+              hitEmissive = cCrimson * (0.28 + 0.34 * remPulse);
+            } else if (flashT > 0.01) {
+              let fCol = select(cCrimson, cGold, (flags & 16) != 0);
+              hitEmissive += fCol * clamp(flashT * 1.4, 0.0, 1.0) * 0.55;
+            }
           }
         }
       }

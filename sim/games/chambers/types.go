@@ -141,6 +141,7 @@ type LevelSpec struct {
 	MechMask   uint32
 	Difficulty int
 	GivenCount int
+	MinPillars int
 }
 
 type UndoSnapshot struct {

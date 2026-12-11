@@ -23,9 +23,17 @@ Search this file with `grep -n` rather than loading it whole. Add a dated delta 
 - Built zero-allocation 100-bit bitmask unit-packing & pigeonhole deductive solver (`DeduceSolve` + `CountSolutions` + `FindAlternateSolution`) and bimodal wall-carving generator; curated 100 load-bearing human-solvable seeds (`sim/cmd/curate-chambers` → `sim/games/chambers/seeds.go`), 101+ Endless, and UTC Daily support.
 - Added per-cell tap cycling (`Empty -> Manual × -> Star Prism -> Empty`), drag painting (`×` in 1 Undo step), Auto-Crossout setting (default On, preserves Manual `×`), explanatory HUD Hint reasons (`alertKeys` / `hintKeys`), isolated Worker `KNOWN_GAMES` leaderboards (`bridges` & `chambers`), and multi-game PWA caching + contract parity checks.
 
+## 5. Chambers UX, Onboarding, Distinct Piece Visuals & Control Refinements (`2026-12-11`)
+- **Visual-Only Unmistakable Hints**: Removed Chambers text hint banners (`hintKeys: {}`) in favor of direct spatial cues that stay lit at 0-FPS idle after their `3.5s` pulse settles — golden glow + crisp 8-point golden star silhouette for forced placements (`CellFlagHintPlace`), and crimson aura + ruby-red Star Prism mesh for contradicting placements to remove (`CellFlagHintRemove`).
+- **Easier Guided Tier 1 (`Lv 1–25`)**: Updated curated seed ladder (`sim/cmd/curate-chambers` → `sim/games/chambers/seeds.go`) so Tier 1 introduces space-reducing Blocked Pillars (`3–7+`) and tapering bolted Givens (`6 → 4 → 3 → 2 → 1`) solvable with pure Rules 1–3 (`Difficulty <= 1`, no lookahead), followed by Tier 2 (`8×8 → 9×9` load-bearing Pillars, 0 Givens).
+- **1-Tap Placement + Hold/Drag `×` Markers Only**: Switched `TapNode` to 1-tap `Empty ↔ Star Prism` (and single tap clears `ManualCross -> Empty`), added `sim_hold_drag` (`260ms` long-press timer in `src/input.ts`) and drag painting exclusively for `×` marks (never placing or removing Star Prisms).
+- **Distinct Room Colors & Piece Silhouettes**: Added zero-alloc 5-degenerate planar 6-coloring (`applyGenerated`) with theme-aware linear colors + dark obsidian-slate interior walls (`src/games/chambers/shader.wgsl`) and dark-slate `1`/`3` corner medallions; differentiated starting bolted 4-rivet bronze-steel Diamond Lock anchors (`CellGiven`) from player-placed 8-ray crystalline Star Prisms.
+- **2nd-Prism Row/Column Sweep**: Packed `0.65s` `RowFlash`/`ColFlash` timers into fractional offsets of `SceneLinesOffset` (keeping `SceneFloats = 944` unchanged) to sweep-highlight rows and columns upon placing a 2nd Prism while leaving room highlights and permanent 2-pip border lights intact.
+
 | Version | Summary | Verification |
 | :--- | :--- | :--- |
 | `0.1.0` | Initial standalone template release | `pnpm verify` |
 | `0.1.0` | Logic Hub platform + Game #1 Bridges + 100 curated seeds + hint-free progress/daily leaderboards | `pnpm verify` |
 | `0.2.0` | Bridges raytracer seam fix + shadows/props + audio/haptics UX polish + deploy readiness | `pnpm verify` |
 | `0.3.0` | Game #2 Chambers (Pillars, Special 1/3 Rooms, Linked Pads), 100 curated seeds, Auto-Crossout & deductive hints | `pnpm verify` + `pnpm playtest:ai` |
+| `0.4.0` | Chambers guided Pillars onboarding, 6-color obsidian rooms, bolted starters vs crystalline Prisms, 1-tap + hold/drag `×`, row/col sweeps & visual-only hints | `pnpm verify` + `pnpm playtest:ai` |

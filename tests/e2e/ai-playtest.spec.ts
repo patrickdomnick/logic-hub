@@ -226,13 +226,16 @@ test('Autonomous AI Playtest · Game #2 Chambers (tiers 1-4, endless, daily, 0-F
 
     for (let k = 0; k < targetCells.length; k++) {
       const i = targetCells[k];
-      for (let tStep = 0; tStep < 2; tStep++) {
-        const curMark = await page.evaluate((idx) => window.__GAME_TEST__!.getNodes()[idx].connected, i);
-        if (curMark === 2) break;
+      const curMark = await page.evaluate((idx) => window.__GAME_TEST__!.getNodes()[idx].connected, i);
+      if (curMark === 1) {
+        attemptedTaps++;
+        await realTouchNode(i);
+      }
+      if (curMark !== 2) {
         attemptedTaps++;
         await realTouchNode(i);
         const nextMark = await page.evaluate((idx) => window.__GAME_TEST__!.getNodes()[idx].connected, i);
-        if (nextMark !== curMark) {
+        if (nextMark === 2) {
           successfulTaps++;
         } else {
           await page.evaluate((idx) => window.__GAME_TEST__!.tapNode(idx), i);

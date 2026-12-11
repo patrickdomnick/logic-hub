@@ -4,111 +4,111 @@ package chambers
 // 100 handpicked solver-verified unique-solution seeds sorted in ascending difficulty across 4 tiers.
 
 var CuratedSpecs = [CuratedCount]LevelSpec{
-	// Tier 1 (Levels 1..25): Classic 8x8 -> 9x9
-	{GridN: 8, Seed: 0x21a9661e, MechMask: 0x0, Difficulty: 0, GivenCount: 2}, // Lv 1
-	{GridN: 8, Seed: 0x3dfea3ed, MechMask: 0x0, Difficulty: 0, GivenCount: 2}, // Lv 2
-	{GridN: 8, Seed: 0xcc8046a7, MechMask: 0x0, Difficulty: 0, GivenCount: 2}, // Lv 3
-	{GridN: 8, Seed: 0x00fb8301, MechMask: 0x0, Difficulty: 0, GivenCount: 2}, // Lv 4
-	{GridN: 8, Seed: 0x1852166d, MechMask: 0x0, Difficulty: 0, GivenCount: 2}, // Lv 5
-	{GridN: 8, Seed: 0x415e21b1, MechMask: 0x0, Difficulty: 1, GivenCount: 1}, // Lv 6
-	{GridN: 8, Seed: 0x810f012d, MechMask: 0x0, Difficulty: 1, GivenCount: 1}, // Lv 7
-	{GridN: 8, Seed: 0x9a4f6df2, MechMask: 0x0, Difficulty: 1, GivenCount: 1}, // Lv 8
-	{GridN: 8, Seed: 0x13e70f90, MechMask: 0x0, Difficulty: 1, GivenCount: 1}, // Lv 9
-	{GridN: 8, Seed: 0x3aad6bf0, MechMask: 0x0, Difficulty: 1, GivenCount: 1}, // Lv 10
-	{GridN: 8, Seed: 0x2aa84431, MechMask: 0x0, Difficulty: 1, GivenCount: 0}, // Lv 11
-	{GridN: 8, Seed: 0xbabc7024, MechMask: 0x0, Difficulty: 1, GivenCount: 0}, // Lv 12
-	{GridN: 8, Seed: 0x42420f84, MechMask: 0x0, Difficulty: 1, GivenCount: 0}, // Lv 13
-	{GridN: 8, Seed: 0x5c943175, MechMask: 0x0, Difficulty: 1, GivenCount: 0}, // Lv 14
-	{GridN: 8, Seed: 0x6611932b, MechMask: 0x0, Difficulty: 1, GivenCount: 0}, // Lv 15
-	{GridN: 9, Seed: 0x0ec080df, MechMask: 0x0, Difficulty: 2, GivenCount: 0}, // Lv 16
-	{GridN: 9, Seed: 0xb6d50625, MechMask: 0x0, Difficulty: 2, GivenCount: 0}, // Lv 17
-	{GridN: 9, Seed: 0x4dc32520, MechMask: 0x0, Difficulty: 2, GivenCount: 0}, // Lv 18
-	{GridN: 9, Seed: 0x67ac8e4d, MechMask: 0x0, Difficulty: 2, GivenCount: 0}, // Lv 19
-	{GridN: 9, Seed: 0x7cef4606, MechMask: 0x0, Difficulty: 2, GivenCount: 0}, // Lv 20
-	{GridN: 9, Seed: 0xc517146f, MechMask: 0x0, Difficulty: 2, GivenCount: 0}, // Lv 21
-	{GridN: 9, Seed: 0x6861a4c0, MechMask: 0x0, Difficulty: 2, GivenCount: 0}, // Lv 22
-	{GridN: 9, Seed: 0xad73db1f, MechMask: 0x0, Difficulty: 2, GivenCount: 0}, // Lv 23
-	{GridN: 9, Seed: 0xc8c2fc87, MechMask: 0x0, Difficulty: 2, GivenCount: 0}, // Lv 24
-	{GridN: 9, Seed: 0x1ee0f567, MechMask: 0x0, Difficulty: 2, GivenCount: 0}, // Lv 25
+	// Tier 1 (Levels 1..25): Guided 8x8 with Pillars + tapering starter Prisms
+	{GridN: 8, Seed: 0x00fb8301, MechMask: 0x1, Difficulty: 0, GivenCount: 6, MinPillars: 7}, // Lv 1
+	{GridN: 8, Seed: 0x1852166d, MechMask: 0x1, Difficulty: 0, GivenCount: 6, MinPillars: 7}, // Lv 2
+	{GridN: 8, Seed: 0x21a9661e, MechMask: 0x1, Difficulty: 0, GivenCount: 6, MinPillars: 7}, // Lv 3
+	{GridN: 8, Seed: 0x3dfea3ed, MechMask: 0x1, Difficulty: 0, GivenCount: 6, MinPillars: 7}, // Lv 4
+	{GridN: 8, Seed: 0x7d05d774, MechMask: 0x1, Difficulty: 0, GivenCount: 6, MinPillars: 7}, // Lv 5
+	{GridN: 8, Seed: 0x13e70f90, MechMask: 0x1, Difficulty: 0, GivenCount: 4, MinPillars: 6}, // Lv 6
+	{GridN: 8, Seed: 0x3aad6bf0, MechMask: 0x1, Difficulty: 0, GivenCount: 4, MinPillars: 6}, // Lv 7
+	{GridN: 8, Seed: 0x415e21b1, MechMask: 0x1, Difficulty: 0, GivenCount: 4, MinPillars: 6}, // Lv 8
+	{GridN: 8, Seed: 0x810f012d, MechMask: 0x1, Difficulty: 0, GivenCount: 4, MinPillars: 6}, // Lv 9
+	{GridN: 8, Seed: 0x96a5b305, MechMask: 0x1, Difficulty: 0, GivenCount: 4, MinPillars: 6}, // Lv 10
+	{GridN: 8, Seed: 0x17baa058, MechMask: 0x1, Difficulty: 1, GivenCount: 3, MinPillars: 5}, // Lv 11
+	{GridN: 8, Seed: 0x1d47965b, MechMask: 0x1, Difficulty: 1, GivenCount: 3, MinPillars: 5}, // Lv 12
+	{GridN: 8, Seed: 0xa4a818fe, MechMask: 0x1, Difficulty: 1, GivenCount: 3, MinPillars: 5}, // Lv 13
+	{GridN: 8, Seed: 0x199b2c1d, MechMask: 0x1, Difficulty: 1, GivenCount: 3, MinPillars: 5}, // Lv 14
+	{GridN: 8, Seed: 0x2aa84431, MechMask: 0x1, Difficulty: 1, GivenCount: 3, MinPillars: 5}, // Lv 15
+	{GridN: 8, Seed: 0x67ac8e4d, MechMask: 0x1, Difficulty: 1, GivenCount: 2, MinPillars: 4}, // Lv 16
+	{GridN: 8, Seed: 0x0ec080df, MechMask: 0x1, Difficulty: 1, GivenCount: 2, MinPillars: 4}, // Lv 17
+	{GridN: 8, Seed: 0x5ca60b7e, MechMask: 0x1, Difficulty: 1, GivenCount: 2, MinPillars: 4}, // Lv 18
+	{GridN: 8, Seed: 0x00b178b8, MechMask: 0x1, Difficulty: 1, GivenCount: 2, MinPillars: 4}, // Lv 19
+	{GridN: 8, Seed: 0x1f93ea65, MechMask: 0x1, Difficulty: 1, GivenCount: 2, MinPillars: 4}, // Lv 20
+	{GridN: 8, Seed: 0x7faf6049, MechMask: 0x1, Difficulty: 1, GivenCount: 1, MinPillars: 3}, // Lv 21
+	{GridN: 8, Seed: 0x96105a90, MechMask: 0x1, Difficulty: 1, GivenCount: 1, MinPillars: 3}, // Lv 22
+	{GridN: 8, Seed: 0xd18f5f94, MechMask: 0x1, Difficulty: 1, GivenCount: 1, MinPillars: 3}, // Lv 23
+	{GridN: 8, Seed: 0x1d7024a4, MechMask: 0x1, Difficulty: 1, GivenCount: 1, MinPillars: 3}, // Lv 24
+	{GridN: 8, Seed: 0x6af30a36, MechMask: 0x1, Difficulty: 1, GivenCount: 1, MinPillars: 3}, // Lv 25
 
-	// Tier 2 (Levels 26..50): + Blocked Pillars (9x9 -> 10x10)
-	{GridN: 9, Seed: 0x37d0650a, MechMask: 0x1, Difficulty: 2, GivenCount: 0}, // Lv 26
-	{GridN: 9, Seed: 0x566986fc, MechMask: 0x1, Difficulty: 2, GivenCount: 0}, // Lv 27
-	{GridN: 9, Seed: 0xf633e040, MechMask: 0x1, Difficulty: 2, GivenCount: 0}, // Lv 28
-	{GridN: 9, Seed: 0x3d8ca503, MechMask: 0x1, Difficulty: 2, GivenCount: 0}, // Lv 29
-	{GridN: 9, Seed: 0x439c62a4, MechMask: 0x1, Difficulty: 2, GivenCount: 0}, // Lv 30
-	{GridN: 9, Seed: 0x198544ba, MechMask: 0x1, Difficulty: 2, GivenCount: 0}, // Lv 31
-	{GridN: 9, Seed: 0x55a06b09, MechMask: 0x1, Difficulty: 2, GivenCount: 0}, // Lv 32
-	{GridN: 9, Seed: 0x40d48ec6, MechMask: 0x1, Difficulty: 2, GivenCount: 0}, // Lv 33
-	{GridN: 9, Seed: 0x40ebd299, MechMask: 0x1, Difficulty: 2, GivenCount: 0}, // Lv 34
-	{GridN: 9, Seed: 0x69a4c54f, MechMask: 0x1, Difficulty: 2, GivenCount: 0}, // Lv 35
-	{GridN: 9, Seed: 0x54276532, MechMask: 0x1, Difficulty: 2, GivenCount: 0}, // Lv 36
-	{GridN: 9, Seed: 0x8440f898, MechMask: 0x1, Difficulty: 2, GivenCount: 0}, // Lv 37
-	{GridN: 9, Seed: 0x21f919c1, MechMask: 0x1, Difficulty: 2, GivenCount: 0}, // Lv 38
-	{GridN: 10, Seed: 0x8a890065, MechMask: 0x1, Difficulty: 3, GivenCount: 0}, // Lv 39
-	{GridN: 10, Seed: 0x768575dc, MechMask: 0x1, Difficulty: 3, GivenCount: 0}, // Lv 40
-	{GridN: 10, Seed: 0x9c2ec0d6, MechMask: 0x1, Difficulty: 3, GivenCount: 0}, // Lv 41
-	{GridN: 10, Seed: 0xe65088b2, MechMask: 0x1, Difficulty: 3, GivenCount: 0}, // Lv 42
-	{GridN: 10, Seed: 0x4ac7210b, MechMask: 0x1, Difficulty: 3, GivenCount: 0}, // Lv 43
-	{GridN: 10, Seed: 0x1044697d, MechMask: 0x1, Difficulty: 3, GivenCount: 0}, // Lv 44
-	{GridN: 10, Seed: 0x98cd5740, MechMask: 0x1, Difficulty: 3, GivenCount: 0}, // Lv 45
-	{GridN: 10, Seed: 0x0a0bb4fc, MechMask: 0x1, Difficulty: 3, GivenCount: 0}, // Lv 46
-	{GridN: 10, Seed: 0xc95e6b5f, MechMask: 0x1, Difficulty: 3, GivenCount: 0}, // Lv 47
-	{GridN: 10, Seed: 0xfcfdd661, MechMask: 0x1, Difficulty: 3, GivenCount: 0}, // Lv 48
-	{GridN: 10, Seed: 0xb622a6d9, MechMask: 0x1, Difficulty: 3, GivenCount: 0}, // Lv 49
-	{GridN: 10, Seed: 0x9a87285e, MechMask: 0x1, Difficulty: 3, GivenCount: 0}, // Lv 50
+	// Tier 2 (Levels 26..50): Pure Deduction + Blocked Pillars (8x8 -> 9x9)
+	{GridN: 8, Seed: 0xa2ec9e32, MechMask: 0x1, Difficulty: 2, GivenCount: 0, MinPillars: 2}, // Lv 26
+	{GridN: 8, Seed: 0x0d5b1cf9, MechMask: 0x1, Difficulty: 2, GivenCount: 0, MinPillars: 2}, // Lv 27
+	{GridN: 8, Seed: 0xab027867, MechMask: 0x1, Difficulty: 2, GivenCount: 0, MinPillars: 2}, // Lv 28
+	{GridN: 8, Seed: 0xdae84583, MechMask: 0x1, Difficulty: 2, GivenCount: 0, MinPillars: 2}, // Lv 29
+	{GridN: 8, Seed: 0xf3971244, MechMask: 0x1, Difficulty: 2, GivenCount: 0, MinPillars: 2}, // Lv 30
+	{GridN: 8, Seed: 0xe42d23b7, MechMask: 0x1, Difficulty: 2, GivenCount: 0, MinPillars: 2}, // Lv 31
+	{GridN: 8, Seed: 0xea0181a1, MechMask: 0x1, Difficulty: 2, GivenCount: 0, MinPillars: 2}, // Lv 32
+	{GridN: 8, Seed: 0xb37414f2, MechMask: 0x1, Difficulty: 2, GivenCount: 0, MinPillars: 2}, // Lv 33
+	{GridN: 8, Seed: 0xe14d61be, MechMask: 0x1, Difficulty: 2, GivenCount: 0, MinPillars: 2}, // Lv 34
+	{GridN: 8, Seed: 0xf1153d1b, MechMask: 0x1, Difficulty: 2, GivenCount: 0, MinPillars: 2}, // Lv 35
+	{GridN: 8, Seed: 0x1ee76240, MechMask: 0x1, Difficulty: 2, GivenCount: 0, MinPillars: 2}, // Lv 36
+	{GridN: 8, Seed: 0x537b8010, MechMask: 0x1, Difficulty: 2, GivenCount: 0, MinPillars: 2}, // Lv 37
+	{GridN: 9, Seed: 0x66b8fad1, MechMask: 0x1, Difficulty: 2, GivenCount: 0, MinPillars: 2}, // Lv 38
+	{GridN: 9, Seed: 0xf02d964c, MechMask: 0x1, Difficulty: 2, GivenCount: 0, MinPillars: 2}, // Lv 39
+	{GridN: 9, Seed: 0x05dd2edd, MechMask: 0x1, Difficulty: 2, GivenCount: 0, MinPillars: 2}, // Lv 40
+	{GridN: 9, Seed: 0x1044697d, MechMask: 0x1, Difficulty: 2, GivenCount: 0, MinPillars: 2}, // Lv 41
+	{GridN: 9, Seed: 0x4ac7210b, MechMask: 0x1, Difficulty: 2, GivenCount: 0, MinPillars: 2}, // Lv 42
+	{GridN: 9, Seed: 0x9a87285e, MechMask: 0x1, Difficulty: 2, GivenCount: 0, MinPillars: 2}, // Lv 43
+	{GridN: 9, Seed: 0xc95e6b5f, MechMask: 0x1, Difficulty: 2, GivenCount: 0, MinPillars: 2}, // Lv 44
+	{GridN: 9, Seed: 0xfcfdd661, MechMask: 0x1, Difficulty: 2, GivenCount: 0, MinPillars: 2}, // Lv 45
+	{GridN: 9, Seed: 0x26ffe67a, MechMask: 0x1, Difficulty: 2, GivenCount: 0, MinPillars: 2}, // Lv 46
+	{GridN: 9, Seed: 0x2bbac1ab, MechMask: 0x1, Difficulty: 2, GivenCount: 0, MinPillars: 2}, // Lv 47
+	{GridN: 9, Seed: 0xfa01633a, MechMask: 0x1, Difficulty: 2, GivenCount: 0, MinPillars: 2}, // Lv 48
+	{GridN: 9, Seed: 0x91f269df, MechMask: 0x1, Difficulty: 2, GivenCount: 0, MinPillars: 2}, // Lv 49
+	{GridN: 9, Seed: 0x4ef56824, MechMask: 0x1, Difficulty: 2, GivenCount: 0, MinPillars: 2}, // Lv 50
 
 	// Tier 3 (Levels 51..75): + Special 1/3 Rooms & Pillars (9x9 -> 10x10)
-	{GridN: 9, Seed: 0x8b213f3a, MechMask: 0x3, Difficulty: 3, GivenCount: 0}, // Lv 51
-	{GridN: 9, Seed: 0xd07c6742, MechMask: 0x3, Difficulty: 3, GivenCount: 0}, // Lv 52
-	{GridN: 9, Seed: 0x2cb93b69, MechMask: 0x3, Difficulty: 3, GivenCount: 0}, // Lv 53
-	{GridN: 9, Seed: 0xcc58d3ce, MechMask: 0x3, Difficulty: 3, GivenCount: 0}, // Lv 54
-	{GridN: 9, Seed: 0x00134688, MechMask: 0x3, Difficulty: 3, GivenCount: 0}, // Lv 55
-	{GridN: 9, Seed: 0xb7833d68, MechMask: 0x3, Difficulty: 3, GivenCount: 0}, // Lv 56
-	{GridN: 9, Seed: 0xb143630e, MechMask: 0x3, Difficulty: 3, GivenCount: 0}, // Lv 57
-	{GridN: 9, Seed: 0x18b20de2, MechMask: 0x3, Difficulty: 3, GivenCount: 0}, // Lv 58
-	{GridN: 9, Seed: 0x725b1511, MechMask: 0x3, Difficulty: 3, GivenCount: 0}, // Lv 59
-	{GridN: 9, Seed: 0x631da125, MechMask: 0x3, Difficulty: 3, GivenCount: 0}, // Lv 60
-	{GridN: 9, Seed: 0x1fde9d38, MechMask: 0x3, Difficulty: 3, GivenCount: 0}, // Lv 61
-	{GridN: 9, Seed: 0x62b8e5c0, MechMask: 0x3, Difficulty: 3, GivenCount: 0}, // Lv 62
-	{GridN: 9, Seed: 0x717ce5d7, MechMask: 0x3, Difficulty: 3, GivenCount: 0}, // Lv 63
-	{GridN: 10, Seed: 0x12c7ed43, MechMask: 0x3, Difficulty: 3, GivenCount: 0}, // Lv 64
-	{GridN: 10, Seed: 0xe2292615, MechMask: 0x3, Difficulty: 3, GivenCount: 0}, // Lv 65
-	{GridN: 10, Seed: 0x5f27e48a, MechMask: 0x3, Difficulty: 3, GivenCount: 0}, // Lv 66
-	{GridN: 10, Seed: 0xa3172478, MechMask: 0x3, Difficulty: 3, GivenCount: 0}, // Lv 67
-	{GridN: 10, Seed: 0x66db3ca6, MechMask: 0x3, Difficulty: 3, GivenCount: 0}, // Lv 68
-	{GridN: 10, Seed: 0x63981cde, MechMask: 0x3, Difficulty: 3, GivenCount: 0}, // Lv 69
-	{GridN: 10, Seed: 0xa04fb3e5, MechMask: 0x3, Difficulty: 3, GivenCount: 0}, // Lv 70
-	{GridN: 10, Seed: 0xf0554c06, MechMask: 0x3, Difficulty: 3, GivenCount: 0}, // Lv 71
-	{GridN: 10, Seed: 0x84ab2284, MechMask: 0x3, Difficulty: 3, GivenCount: 0}, // Lv 72
-	{GridN: 10, Seed: 0x170f290c, MechMask: 0x3, Difficulty: 3, GivenCount: 0}, // Lv 73
-	{GridN: 10, Seed: 0x82b8b615, MechMask: 0x3, Difficulty: 3, GivenCount: 0}, // Lv 74
-	{GridN: 10, Seed: 0x8004808f, MechMask: 0x3, Difficulty: 3, GivenCount: 0}, // Lv 75
+	{GridN: 9, Seed: 0x8b213f3a, MechMask: 0x3, Difficulty: 3, GivenCount: 0, MinPillars: 0}, // Lv 51
+	{GridN: 9, Seed: 0xd07c6742, MechMask: 0x3, Difficulty: 3, GivenCount: 0, MinPillars: 0}, // Lv 52
+	{GridN: 9, Seed: 0x2cb93b69, MechMask: 0x3, Difficulty: 3, GivenCount: 0, MinPillars: 0}, // Lv 53
+	{GridN: 9, Seed: 0xcc58d3ce, MechMask: 0x3, Difficulty: 3, GivenCount: 0, MinPillars: 0}, // Lv 54
+	{GridN: 9, Seed: 0x00134688, MechMask: 0x3, Difficulty: 3, GivenCount: 0, MinPillars: 0}, // Lv 55
+	{GridN: 9, Seed: 0xb7833d68, MechMask: 0x3, Difficulty: 3, GivenCount: 0, MinPillars: 0}, // Lv 56
+	{GridN: 9, Seed: 0xb143630e, MechMask: 0x3, Difficulty: 3, GivenCount: 0, MinPillars: 0}, // Lv 57
+	{GridN: 9, Seed: 0x18b20de2, MechMask: 0x3, Difficulty: 3, GivenCount: 0, MinPillars: 0}, // Lv 58
+	{GridN: 9, Seed: 0x725b1511, MechMask: 0x3, Difficulty: 3, GivenCount: 0, MinPillars: 0}, // Lv 59
+	{GridN: 9, Seed: 0x631da125, MechMask: 0x3, Difficulty: 3, GivenCount: 0, MinPillars: 0}, // Lv 60
+	{GridN: 9, Seed: 0x1fde9d38, MechMask: 0x3, Difficulty: 3, GivenCount: 0, MinPillars: 0}, // Lv 61
+	{GridN: 9, Seed: 0x62b8e5c0, MechMask: 0x3, Difficulty: 3, GivenCount: 0, MinPillars: 0}, // Lv 62
+	{GridN: 9, Seed: 0x717ce5d7, MechMask: 0x3, Difficulty: 3, GivenCount: 0, MinPillars: 0}, // Lv 63
+	{GridN: 10, Seed: 0x12c7ed43, MechMask: 0x3, Difficulty: 3, GivenCount: 0, MinPillars: 0}, // Lv 64
+	{GridN: 10, Seed: 0xe2292615, MechMask: 0x3, Difficulty: 3, GivenCount: 0, MinPillars: 0}, // Lv 65
+	{GridN: 10, Seed: 0x5f27e48a, MechMask: 0x3, Difficulty: 3, GivenCount: 0, MinPillars: 0}, // Lv 66
+	{GridN: 10, Seed: 0xa3172478, MechMask: 0x3, Difficulty: 3, GivenCount: 0, MinPillars: 0}, // Lv 67
+	{GridN: 10, Seed: 0x66db3ca6, MechMask: 0x3, Difficulty: 3, GivenCount: 0, MinPillars: 0}, // Lv 68
+	{GridN: 10, Seed: 0x63981cde, MechMask: 0x3, Difficulty: 3, GivenCount: 0, MinPillars: 0}, // Lv 69
+	{GridN: 10, Seed: 0xa04fb3e5, MechMask: 0x3, Difficulty: 3, GivenCount: 0, MinPillars: 0}, // Lv 70
+	{GridN: 10, Seed: 0xf0554c06, MechMask: 0x3, Difficulty: 3, GivenCount: 0, MinPillars: 0}, // Lv 71
+	{GridN: 10, Seed: 0x84ab2284, MechMask: 0x3, Difficulty: 3, GivenCount: 0, MinPillars: 0}, // Lv 72
+	{GridN: 10, Seed: 0x170f290c, MechMask: 0x3, Difficulty: 3, GivenCount: 0, MinPillars: 0}, // Lv 73
+	{GridN: 10, Seed: 0x82b8b615, MechMask: 0x3, Difficulty: 3, GivenCount: 0, MinPillars: 0}, // Lv 74
+	{GridN: 10, Seed: 0x8004808f, MechMask: 0x3, Difficulty: 3, GivenCount: 0, MinPillars: 0}, // Lv 75
 
 	// Tier 4 (Levels 76..100): + Linked Pads & Grand Chambers (10x10)
-	{GridN: 10, Seed: 0x1af6bf6c, MechMask: 0x7, Difficulty: 4, GivenCount: 0}, // Lv 76
-	{GridN: 10, Seed: 0xe03e460e, MechMask: 0x7, Difficulty: 4, GivenCount: 0}, // Lv 77
-	{GridN: 10, Seed: 0x6f1e0dbc, MechMask: 0x7, Difficulty: 4, GivenCount: 0}, // Lv 78
-	{GridN: 10, Seed: 0x056026fa, MechMask: 0x7, Difficulty: 4, GivenCount: 0}, // Lv 79
-	{GridN: 10, Seed: 0x5960e874, MechMask: 0x7, Difficulty: 4, GivenCount: 0}, // Lv 80
-	{GridN: 10, Seed: 0xe883f5b2, MechMask: 0x7, Difficulty: 4, GivenCount: 0}, // Lv 81
-	{GridN: 10, Seed: 0x7c625f9d, MechMask: 0x7, Difficulty: 4, GivenCount: 0}, // Lv 82
-	{GridN: 10, Seed: 0x1fae02d8, MechMask: 0x7, Difficulty: 4, GivenCount: 0}, // Lv 83
-	{GridN: 10, Seed: 0xad657b1e, MechMask: 0x7, Difficulty: 4, GivenCount: 0}, // Lv 84
-	{GridN: 10, Seed: 0x304a6160, MechMask: 0x7, Difficulty: 4, GivenCount: 0}, // Lv 85
-	{GridN: 10, Seed: 0xc4bff0df, MechMask: 0x7, Difficulty: 4, GivenCount: 0}, // Lv 86
-	{GridN: 10, Seed: 0x155d3a71, MechMask: 0x7, Difficulty: 4, GivenCount: 0}, // Lv 87
-	{GridN: 10, Seed: 0xbad9e068, MechMask: 0x7, Difficulty: 4, GivenCount: 0}, // Lv 88
-	{GridN: 10, Seed: 0x653a2c5b, MechMask: 0x7, Difficulty: 4, GivenCount: 0}, // Lv 89
-	{GridN: 10, Seed: 0x754e4307, MechMask: 0x7, Difficulty: 4, GivenCount: 0}, // Lv 90
-	{GridN: 10, Seed: 0xf1064b1c, MechMask: 0x7, Difficulty: 4, GivenCount: 0}, // Lv 91
-	{GridN: 10, Seed: 0x231d6c32, MechMask: 0x7, Difficulty: 4, GivenCount: 0}, // Lv 92
-	{GridN: 10, Seed: 0x47e9fb1d, MechMask: 0x7, Difficulty: 4, GivenCount: 0}, // Lv 93
-	{GridN: 10, Seed: 0xe3a45bfb, MechMask: 0x7, Difficulty: 4, GivenCount: 0}, // Lv 94
-	{GridN: 10, Seed: 0x4a6553a1, MechMask: 0x7, Difficulty: 4, GivenCount: 0}, // Lv 95
-	{GridN: 10, Seed: 0x4fad8ed6, MechMask: 0x7, Difficulty: 4, GivenCount: 0}, // Lv 96
-	{GridN: 10, Seed: 0xae4f1724, MechMask: 0x7, Difficulty: 4, GivenCount: 0}, // Lv 97
-	{GridN: 10, Seed: 0x5fa68782, MechMask: 0x7, Difficulty: 4, GivenCount: 0}, // Lv 98
-	{GridN: 10, Seed: 0xed399ace, MechMask: 0x7, Difficulty: 4, GivenCount: 0}, // Lv 99
-	{GridN: 10, Seed: 0xa3090e2a, MechMask: 0x7, Difficulty: 4, GivenCount: 0}, // Lv 100
+	{GridN: 10, Seed: 0x1af6bf6c, MechMask: 0x7, Difficulty: 4, GivenCount: 0, MinPillars: 0}, // Lv 76
+	{GridN: 10, Seed: 0xe03e460e, MechMask: 0x7, Difficulty: 4, GivenCount: 0, MinPillars: 0}, // Lv 77
+	{GridN: 10, Seed: 0x6f1e0dbc, MechMask: 0x7, Difficulty: 4, GivenCount: 0, MinPillars: 0}, // Lv 78
+	{GridN: 10, Seed: 0x056026fa, MechMask: 0x7, Difficulty: 4, GivenCount: 0, MinPillars: 0}, // Lv 79
+	{GridN: 10, Seed: 0x5960e874, MechMask: 0x7, Difficulty: 4, GivenCount: 0, MinPillars: 0}, // Lv 80
+	{GridN: 10, Seed: 0xe883f5b2, MechMask: 0x7, Difficulty: 4, GivenCount: 0, MinPillars: 0}, // Lv 81
+	{GridN: 10, Seed: 0x7c625f9d, MechMask: 0x7, Difficulty: 4, GivenCount: 0, MinPillars: 0}, // Lv 82
+	{GridN: 10, Seed: 0x1fae02d8, MechMask: 0x7, Difficulty: 4, GivenCount: 0, MinPillars: 0}, // Lv 83
+	{GridN: 10, Seed: 0xad657b1e, MechMask: 0x7, Difficulty: 4, GivenCount: 0, MinPillars: 0}, // Lv 84
+	{GridN: 10, Seed: 0x304a6160, MechMask: 0x7, Difficulty: 4, GivenCount: 0, MinPillars: 0}, // Lv 85
+	{GridN: 10, Seed: 0xc4bff0df, MechMask: 0x7, Difficulty: 4, GivenCount: 0, MinPillars: 0}, // Lv 86
+	{GridN: 10, Seed: 0x155d3a71, MechMask: 0x7, Difficulty: 4, GivenCount: 0, MinPillars: 0}, // Lv 87
+	{GridN: 10, Seed: 0xbad9e068, MechMask: 0x7, Difficulty: 4, GivenCount: 0, MinPillars: 0}, // Lv 88
+	{GridN: 10, Seed: 0x653a2c5b, MechMask: 0x7, Difficulty: 4, GivenCount: 0, MinPillars: 0}, // Lv 89
+	{GridN: 10, Seed: 0x754e4307, MechMask: 0x7, Difficulty: 4, GivenCount: 0, MinPillars: 0}, // Lv 90
+	{GridN: 10, Seed: 0xf1064b1c, MechMask: 0x7, Difficulty: 4, GivenCount: 0, MinPillars: 0}, // Lv 91
+	{GridN: 10, Seed: 0x231d6c32, MechMask: 0x7, Difficulty: 4, GivenCount: 0, MinPillars: 0}, // Lv 92
+	{GridN: 10, Seed: 0x47e9fb1d, MechMask: 0x7, Difficulty: 4, GivenCount: 0, MinPillars: 0}, // Lv 93
+	{GridN: 10, Seed: 0xe3a45bfb, MechMask: 0x7, Difficulty: 4, GivenCount: 0, MinPillars: 0}, // Lv 94
+	{GridN: 10, Seed: 0x4a6553a1, MechMask: 0x7, Difficulty: 4, GivenCount: 0, MinPillars: 0}, // Lv 95
+	{GridN: 10, Seed: 0x4fad8ed6, MechMask: 0x7, Difficulty: 4, GivenCount: 0, MinPillars: 0}, // Lv 96
+	{GridN: 10, Seed: 0xae4f1724, MechMask: 0x7, Difficulty: 4, GivenCount: 0, MinPillars: 0}, // Lv 97
+	{GridN: 10, Seed: 0x5fa68782, MechMask: 0x7, Difficulty: 4, GivenCount: 0, MinPillars: 0}, // Lv 98
+	{GridN: 10, Seed: 0xed399ace, MechMask: 0x7, Difficulty: 4, GivenCount: 0, MinPillars: 0}, // Lv 99
+	{GridN: 10, Seed: 0xa3090e2a, MechMask: 0x7, Difficulty: 4, GivenCount: 0, MinPillars: 0}, // Lv 100
 }

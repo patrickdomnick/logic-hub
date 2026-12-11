@@ -83,13 +83,34 @@ func TestCurated100SeedsUniqueAndDeductive(t *testing.T) {
 			}
 		}
 
+		var ce Engine
+		ce.applyGenerated(&gen)
+		for r := 0; r < n; r++ {
+			for c := 0; c < n; c++ {
+				id := r*n + c
+				rmA := ce.Cells[id].RoomID
+				if c+1 < n {
+					rmB := ce.Cells[id+1].RoomID
+					if rmA != rmB && ce.Rooms[rmA].TintSeed == ce.Rooms[rmB].TintSeed {
+						t.Fatalf("curated level %d adjacent rooms %d and %d share color %.0f", i+1, rmA, rmB, ce.Rooms[rmA].TintSeed)
+					}
+				}
+				if r+1 < n {
+					rmB := ce.Cells[id+n].RoomID
+					if rmA != rmB && ce.Rooms[rmA].TintSeed == ce.Rooms[rmB].TintSeed {
+						t.Fatalf("curated level %d adjacent rooms %d and %d share color %.0f", i+1, rmA, rmB, ce.Rooms[rmA].TintSeed)
+					}
+				}
+			}
+		}
+
 		switch {
 		case i < 25:
-			if spec.MechMask != MechNone || spec.GridN < 8 || spec.GridN > 9 {
+			if spec.MechMask != MechPillar || spec.GridN != 8 || spec.GivenCount < 1 || spec.MinPillars < 3 || spec.Difficulty > 1 {
 				t.Fatalf("tier 1 level %d invalid spec %+v", i+1, spec)
 			}
 		case i < 50:
-			if spec.MechMask != MechPillar || spec.GridN < 9 || spec.GridN > 10 {
+			if spec.MechMask != MechPillar || spec.GridN < 8 || spec.GridN > 9 || spec.GivenCount != 0 {
 				t.Fatalf("tier 2 level %d invalid spec %+v", i+1, spec)
 			}
 		case i < 75:
@@ -186,21 +207,24 @@ func TestInteractionsAlertsAutoCrossDragLinkedHintUndoRestore(t *testing.T) {
 		t.Fatalf("expected AlertLockedCell on given, got alert=%d", e.AlertKind)
 	}
 
-	// 2. Tap cycle: Empty -> ManualCross -> Prism -> Empty
+	// 2. 1-tap Prism placement/removal & right-click ManualCross (cleared on single tap)
 	target := 2*8 + 1
-	if !e.TapNode(target) || e.Cells[target].Mark != MarkManualCross {
-		t.Fatalf("expected MarkManualCross on first tap, got %d", e.Cells[target].Mark)
-	}
 	if !e.TapNode(target) || e.Cells[target].Mark != MarkPrism {
-		t.Fatalf("expected MarkPrism on second tap, got %d", e.Cells[target].Mark)
+		t.Fatalf("expected MarkPrism on first tap, got %d", e.Cells[target].Mark)
 	}
 	if !e.TapNode(target) || e.Cells[target].Mark != MarkEmpty {
-		t.Fatalf("expected MarkEmpty on third tap, got %d", e.Cells[target].Mark)
+		t.Fatalf("expected MarkEmpty on second tap, got %d", e.Cells[target].Mark)
+	}
+	tCell := e.Cells[target]
+	if !e.RightClickWorld(tCell.WorldX, tCell.WorldZ) || e.Cells[target].Mark != MarkManualCross {
+		t.Fatalf("expected MarkManualCross on right-click, got %d", e.Cells[target].Mark)
+	}
+	if !e.TapNode(target) || e.Cells[target].Mark != MarkEmpty {
+		t.Fatalf("expected single tap on ManualCross to clear to Empty, got %d", e.Cells[target].Mark)
 	}
 
-	// 3. Touching alert against Given (0,0) when tapping (1,1) twice
+	// 3. Touching alert against Given (0,0) when tapping (1,1) once
 	adjCell := 1*8 + 1
-	_ = e.TapNode(adjCell) // ManualCross
 	_ = e.TapNode(adjCell) // Attempts Prism -> reverts to Empty + AlertTouching
 	if e.AlertKind != AlertTouching || e.Cells[adjCell].Mark != MarkEmpty {
 		t.Fatalf("expected AlertTouching & revert to Empty, got alert=%d mark=%d", e.AlertKind, e.Cells[adjCell].Mark)
@@ -208,7 +232,8 @@ func TestInteractionsAlertsAutoCrossDragLinkedHintUndoRestore(t *testing.T) {
 
 	// 4. AutoCrossout toggle preserves ManualCross
 	manualCell := 3*8 + 3
-	e.TapNode(manualCell) // ManualCross
+	mc := e.Cells[manualCell]
+	e.RightClickWorld(mc.WorldX, mc.WorldZ) // ManualCross
 	if e.Cells[manualCell].Mark != MarkManualCross || !e.Cells[adjCell].AutoCross {
 		t.Fatalf("expected ManualCross on %d and AutoCross on %d", manualCell, adjCell)
 	}
@@ -223,74 +248,90 @@ func TestInteractionsAlertsAutoCrossDragLinkedHintUndoRestore(t *testing.T) {
 	if !e.Cells[adjCell].AutoCross || e.Cells[manualCell].Mark != MarkManualCross {
 		t.Fatal("expected AutoCrossout=1 to re-derive AutoCross while preserving ManualCross")
 	}
-	e.TapNode(manualCell)
-	e.TapNode(manualCell) // clear back to empty
+	e.TapNode(manualCell) // clear ManualCross back to empty
 
-	// 5. AlertRowFull (place at (1,2) and (1,4), then tap (1,6) twice)
+	// 5. RowFlash on 2nd Prism & AlertRowFull (place at (1,2) and (1,4), then tap (1,6))
 	e.TapNode(1*8 + 2)
-	e.TapNode(1*8 + 2)
+	if e.RowFlash[1] != 0 {
+		t.Fatalf("expected no RowFlash on 1st Prism in row 1, got %v", e.RowFlash[1])
+	}
 	e.TapNode(1*8 + 4)
-	e.TapNode(1*8 + 4)
-	e.TapNode(1*8 + 6)
+	if e.RowFlash[1] <= 0 {
+		t.Fatalf("expected RowFlash > 0 when 2nd Prism completes row 1, got %v", e.RowFlash[1])
+	}
 	e.TapNode(1*8 + 6)
 	if e.AlertKind != AlertRowFull {
 		t.Fatalf("expected AlertRowFull, got %d", e.AlertKind)
 	}
 
-	// 6. AlertColFull (place at (3,2), now col 2 has (1,2) and (3,2); tap (6,2) twice)
+	// 6. ColFlash on 2nd Prism & AlertColFull (col 2 has (1,2), add (3,2), then tap (6,2))
+	if e.ColFlash[2] != 0 {
+		t.Fatalf("expected no ColFlash on 1st Prism in col 2, got %v", e.ColFlash[2])
+	}
 	e.TapNode(3*8 + 2)
-	e.TapNode(3*8 + 2)
-	e.TapNode(6*8 + 2)
+	if e.ColFlash[2] <= 0 {
+		t.Fatalf("expected ColFlash > 0 when 2nd Prism completes col 2, got %v", e.ColFlash[2])
+	}
 	e.TapNode(6*8 + 2)
 	if e.AlertKind != AlertColFull {
 		t.Fatalf("expected AlertColFull, got %d", e.AlertKind)
 	}
+	for s := 0; s < 60; s++ {
+		e.Step(1.0 / 60.0)
+	}
+	if e.RowFlash[1] != 0 || e.ColFlash[2] != 0 {
+		t.Fatalf("expected RowFlash/ColFlash to settle to 0 after ~1s, got (%v, %v)", e.RowFlash[1], e.ColFlash[2])
+	}
 
-	// 7. AlertRoomFull (room 5 has (5,0) and (6,6) quota 1: place at (5,0), then tap (6,6) twice)
+	// 7. AlertRoomFull (room 5 has (5,0) and (6,6) quota 1: place at (5,0), then tap (6,6))
 	e.TapNode(5*8 + 0)
-	e.TapNode(5*8 + 0)
-	e.TapNode(6*8 + 6)
 	e.TapNode(6*8 + 6)
 	if e.AlertKind != AlertRoomFull {
 		t.Fatalf("expected AlertRoomFull, got %d", e.AlertKind)
 	}
 
 	// 8. Linked Pad atomicity & AlertLinkedBlocked
-	e.TapNode(7*8 + 1) // ManualCross -> partner (7,5) also ManualCross
+	lp0 := e.Cells[7*8+1]
+	e.RightClickWorld(lp0.WorldX, lp0.WorldZ) // partner (7,5) also ManualCross
 	if e.Cells[7*8+5].Mark != MarkManualCross {
 		t.Fatal("linked partner did not mirror ManualCross")
-	}
-	e.TapNode(7*8 + 1) // Both become MarkPrism
-	if e.Cells[7*8+5].Mark != MarkPrism || e.Cells[7*8+1].Mark != MarkPrism {
-		t.Fatal("linked pair did not become MarkPrism atomically")
 	}
 	e.TapNode(7*8 + 1) // Clear both
 	if e.Cells[7*8+5].Mark != MarkEmpty {
 		t.Fatal("linked partner did not clear atomically")
 	}
+	e.TapNode(7*8 + 1) // Both become MarkPrism in 1 tap
+	if e.Cells[7*8+5].Mark != MarkPrism || e.Cells[7*8+1].Mark != MarkPrism {
+		t.Fatal("linked pair did not become MarkPrism atomically")
+	}
+	e.TapNode(7*8 + 1) // Clear both
+	if e.Cells[7*8+5].Mark != MarkEmpty {
+		t.Fatal("linked partner did not clear after second tap")
+	}
 	// Place blocker at (6,4) which touches partner (7,5) diagonally without touching (7,1)
 	e.TapNode(6*8 + 4)
-	e.TapNode(6*8 + 4)
-	e.TapNode(7*8 + 1) // ManualCross
 	e.TapNode(7*8 + 1) // blocked by partner touching (6,4)
 	if e.AlertKind != AlertLinkedBlocked {
 		t.Fatalf("expected AlertLinkedBlocked, got %d", e.AlertKind)
 	}
 
-	// 9. Drag-painting multiple cells reverts in 1 Undo step
+	// 9. Hold & Drag painting marks X only (never Prisms) and reverts in 1 Undo step
 	e.RestartLevel()
 	cA, cB, cC := e.Cells[2*8+0], e.Cells[2*8+1], e.Cells[2*8+2]
 	e.BeginDrag(cA.WorldX, cA.WorldZ)
+	if !e.HoldDrag() || e.Cells[2*8+0].Mark != MarkManualCross {
+		t.Fatalf("expected HoldDrag on single cell to paint MarkManualCross, got %d", e.Cells[2*8+0].Mark)
+	}
 	e.UpdateDrag(cB.WorldX, cB.WorldZ)
 	e.UpdateDrag(cC.WorldX, cC.WorldZ)
 	if !e.EndDrag(cC.WorldX, cC.WorldZ) {
-		t.Fatal("expected EndDrag after drag painting to return true")
+		t.Fatal("expected EndDrag after hold+drag painting to return true")
 	}
 	if e.Cells[2*8+0].Mark != MarkManualCross || e.Cells[2*8+1].Mark != MarkManualCross || e.Cells[2*8+2].Mark != MarkManualCross {
-		t.Fatal("expected drag paint to set all 3 cells to ManualCross")
+		t.Fatal("expected drag paint to set all 3 cells to ManualCross (and never Prisms)")
 	}
 	if !e.Undo() {
-		t.Fatal("expected Undo of drag stroke to succeed")
+		t.Fatal("expected Undo of hold/drag stroke to succeed")
 	}
 	if e.Cells[2*8+0].Mark != MarkEmpty || e.Cells[2*8+1].Mark != MarkEmpty || e.Cells[2*8+2].Mark != MarkEmpty {
 		t.Fatal("expected single Undo to revert entire drag stroke")
@@ -311,8 +352,9 @@ func TestHintsUndoPreservesHintCountRestartResetsAndRestore(t *testing.T) {
 	}
 
 	// Apply hinted move and undo -> HintCount stays 1
-	e.TapNode(h)
-	e.TapNode(h)
+	if !e.TapNode(h) || e.Cells[h].Mark != MarkPrism {
+		t.Fatalf("expected 1-tap hinted placement on %d to place MarkPrism, got %d", h, e.Cells[h].Mark)
+	}
 	if !e.Undo() {
 		t.Fatal("expected Undo to succeed")
 	}
@@ -338,8 +380,9 @@ func TestHintsUndoPreservesHintCountRestartResetsAndRestore(t *testing.T) {
 	if wrong < 0 {
 		t.Fatal("expected to find at least one legal-looking non-solution cell on Level 1")
 	}
-	e.TapNode(wrong)
-	e.TapNode(wrong)
+	if !e.TapNode(wrong) || e.Cells[wrong].Mark != MarkPrism {
+		t.Fatalf("expected 1-tap wrong placement on %d to place MarkPrism, got %d", wrong, e.Cells[wrong].Mark)
+	}
 	ch := e.ComputeHint()
 	if ch != wrong || e.HintAction != HintRemoveConflict {
 		t.Fatalf("expected HintRemoveConflict on wrong cell %d, got cell=%d act=%d", wrong, ch, e.HintAction)
@@ -357,7 +400,6 @@ func TestHintsUndoPreservesHintCountRestartResetsAndRestore(t *testing.T) {
 	e.LoadLevel(75)
 	for i := 0; i < e.GridN*e.GridN; i++ {
 		if e.Solution[i] && e.Cells[i].Mark != MarkPrism {
-			e.TapNode(i)
 			e.TapNode(i)
 		}
 	}

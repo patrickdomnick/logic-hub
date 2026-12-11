@@ -48,7 +48,7 @@ const EN_TRANSLATIONS = {
 
   'game.chambers.name': 'Chambers',
   'game.chambers.tagline': 'Place 2 Star Prisms per row, column, and chamber with zero touching corners.',
-  'game.chambers.tier1': 'Tier 1 · Classic',
+  'game.chambers.tier1': 'Tier 1 · Guided',
   'game.chambers.tier2': 'Tier 2 · Pillars',
   'game.chambers.tier3': 'Tier 3 · Special Chambers',
   'game.chambers.tier4': 'Tier 4 · Linked Pads',
@@ -56,7 +56,7 @@ const EN_TRANSLATIONS = {
   'game.chambers.rule2': 'No two Star Prisms may touch, not even diagonally — all 8 neighboring tiles stay empty.',
   'game.chambers.rule3': 'Basalt Pillars cannot hold Prisms. Special chambers marked 1 or 3 require that exact Prism count.',
   'game.chambers.rule4': 'Linked Pads glow in matching pairs: either both pads hold a Prism or neither does.',
-  'game.chambers.rule5': 'Controls: Tap cycles Empty -> Mark x -> Star Prism -> Empty. Drag paints x; right-click toggles x. Z Undo · R Reset · H Hint.',
+  'game.chambers.rule5': 'Controls: Tap tile to place or remove a Star Prism. Hold or drag across tiles to paint × marks; right-click (desktop) toggles ×. Z Undo · R Reset · H Hint.',
 
   'menu.continueSub': 'Level {n} · {grid}',
   'menu.dailyTitle': 'Daily Puzzle',

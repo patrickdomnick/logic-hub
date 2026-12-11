@@ -384,6 +384,7 @@ async function boot(): Promise<void> {
     sound,
     store,
     getSim: () => sim,
+    getActiveGameId: () => activePlugin.id,
     getActiveSheet: () => sheets.getActiveSheet(),
     toggleMenuSheet: () => sheets.setSheet(sheets.getActiveSheet() === 'none' ? 'menu' : 'none'),
     runSimStep,

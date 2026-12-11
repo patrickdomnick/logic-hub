@@ -43,22 +43,24 @@ Simplified Hashiwokakero (*Bridges*) distilled from `conveyer-sushi`:
 - **Dual Mobile + PC Controls**: Station tap→tap, drag→neighbor, tap active bridge to cycle `1→2→0`, direct empty-corridor click, right-click decrement on desktop, hover highlights, and `Z`/`U` (Undo), `R` (Reset), `H` (Hint), `M` (Mute), `Esc` (Hub).
 
 ## 4. Game #2 — Chambers (`chambers`)
-2-Star Battle puzzle with sculptural rooms, spatial obstacles, and zero-guess human-logic verification:
-- **Core Rules**:
-  1. Place **2 faceted 3D Star Prisms** in every row and every column (shown by **2 glowing rim pips** on the outer board frame).
-  2. Each sculpted polygonal **Chamber** requires its target count (`2` by default, or `1` / `3` on Special Chambers; quotas always sum to `2N`).
+2-Star Battle puzzle with 6-color sculptural rooms, spatial obstacles, and zero-guess human-logic verification:
+- **Core Rules & Visual Clarity**:
+  1. Place **2 faceted 8-ray crystalline Star Prisms** in every row and every column. Dropping the 2nd Prism in any row or column triggers a short `0.65s` light sweep along that line while keeping room highlights and permanent **2-pip frame rim indicators** lit.
+  2. Each **Chamber** uses planar 6-coloring (`0` orthogonal adjacent color collisions) framed by dark obsidian-slate interior walls and requires its target count (`2` by default, or `1` / `3` on Special Chambers with dark slate corner medallions; quotas sum to `2N`).
   3. **Zero Touching**: No two Star Prisms may touch orthogonally or diagonally (all 8 neighbors stay empty).
+  4. **Clear Piece Distinction**: Starting locked pieces render as bolted 4-rivet bronze-steel **Diamond Lock Anchors**, visibly distinct from player-placed 8-ray crystalline **Star Prisms** and dark inlaid `×` **Blocked Pillars**.
 - **3 Progressive Spatial Mechanics**:
-  1. **Blocked Pillars**: Impassable dark basalt monoliths that sever rooms visually and cannot hold Star Prisms.
-  2. **Special `1` & `3` Chambers**: Asymmetric rooms marked with carved floor badges (`1` or `3`) requiring exact non-standard Prism counts while keeping `sum(quotas) = 2N`.
+  1. **Blocked Pillars**: Impassable dark basalt monoliths that reduce search space in early guided levels and create load-bearing deductions later.
+  2. **Special `1` & `3` Chambers**: Asymmetric rooms marked with dark-slate floor medallions (`1` or `3`) requiring exact non-standard Prism counts while keeping `sum(quotas) = 2N`.
   3. **Linked Pads**: Matched metallic rune pairs where either **both pads** hold a Star Prism simultaneously or **neither** does.
 - **100-Level Difficulty Ramp (`8×8 → 10×10`) & 101+ Endless / Daily**:
-  - **Tier 1 (Levels 1–25 · Classic)**: `8×8 → 9×9`, 2 per row/col/room (Lv 1–5 start with 2 locked Givens, Lv 6–10 with 1 Given, Lv 11–25 with 0 Givens).
-  - **Tier 2 (Levels 26–50 · + Pillars)**: `9×9 → 10×10`, solver-verified load-bearing Blocked Pillars.
+  - **Tier 1 (Levels 1–25 · Guided)**: `8×8`, space-reducing **Blocked Pillars** (`3–7+`) and tapering bolted **Givens** (`6 → 4 → 3 → 2 → 1`), 100% solvable via Rules 1–3 (`Difficulty <= 1`, no lookahead).
+  - **Tier 2 (Levels 26–50 · + Pillars)**: `8×8 → 9×9`, 0 Givens, pure deduction with solver-verified load-bearing Blocked Pillars (`minPillars >= 2`).
   - **Tier 3 (Levels 51–75 · + Special 1/3 Chambers)**: `9×9 → 10×10`, Pillars plus Special `1` & `3` Chambers.
   - **Tier 4 (Levels 76–100 · + Linked Pads)**: `10×10`, combining Pillars, Special Chambers, and solver-verified load-bearing Linked Pads.
   - **Levels 101+ & Daily**: Deterministic rotation across `8×8–10×10` and all 4 mechanic tiers.
-- **Controls, Deductive Solver Hints & Auto-Crossout**:
-  - Tap cycles `Empty -> Manual × -> Star Prism -> Empty` with live conflict guardrails; drag paints/erases `×` grouped as one Undo step; desktop hover + right-click `×` toggle + `Z`/`U`/`R`/`H`/`M`/`Esc`.
+- **Controls, Visual-Only Solver Hints & Auto-Crossout**:
+  - **1-Tap Placement**: Single tap toggles `Empty ↔ Star Prism` (or clears `Manual × -> Empty`) with live conflict guardrails.
+  - **Hold / Drag Marking**: Holding (`260ms`) or dragging across tiles paints/erases `×` markers only (never placing or removing Star Prisms), grouped as 1 Undo step; desktop supports hover highlights, right-click `×` toggle, and `Z`/`U`/`R`/`H`/`M`/`Esc`.
   - **Auto-Crossout** (default **On**, toggleable in Settings) subtly dots tiles ruled out by current Prisms/links without overwriting manual `×` marks.
-  - Zero-guessing deductive solver (`DeduceSolve` + `CountSolutions == 1`) backs every curated board and explanatory **Hint** (forced move reason or highlighted conflicting Prism to remove).
+  - Zero-guessing deductive solver (`DeduceSolve` + `CountSolutions == 1`) backs every board and **visual-only Hints** (no banner text): golden cell wash + sharp 8-point golden star silhouette for forced placements, or crimson halo + ruby-tinted Star Prism to highlight a contradicting piece to remove.

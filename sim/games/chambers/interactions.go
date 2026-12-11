@@ -59,6 +59,10 @@ func (e *Engine) Undo() bool {
 	e.HintPulseTimer = snap.HintTimer
 	e.AlertKind = AlertNone
 	e.AlertTimer = 0
+	for i := 0; i < MaxGridDim; i++ {
+		e.RowFlash[i] = 0
+		e.ColFlash[i] = 0
+	}
 	e.UndoEvents++
 	e.recomputeBoard(false)
 	e.Settled = false
@@ -179,7 +183,12 @@ func (e *Engine) recomputeBoard(emitEvents bool) {
 	}
 	if emitEvents {
 		for i := 0; i < n; i++ {
-			if (e.RowPlaced[i] == 2 && !prevRowFull[i]) || (e.ColPlaced[i] == 2 && !prevColFull[i]) {
+			if e.RowPlaced[i] == 2 && !prevRowFull[i] {
+				e.RowFlash[i] = 0.65
+				newlySatisfied = true
+			}
+			if e.ColPlaced[i] == 2 && !prevColFull[i] {
+				e.ColFlash[i] = 0.65
 				newlySatisfied = true
 			}
 		}
@@ -256,7 +265,8 @@ func (e *Engine) setAlert(kind int, flashCellA, flashCellB int) {
 	e.Settled = false
 }
 
-// TapNode cycles cell state: Empty -> ManualCross -> Prism -> Empty (guardrailed).
+// TapNode performs direct 1-tap Star Prism placement on Empty cells,
+// or clears an active ManualCross / Prism back to Empty (guardrailed).
 func (e *Engine) TapNode(idx int) bool {
 	if e.Phase != core.PhasePlaying || idx < 0 || idx >= e.GridN*e.GridN {
 		return false
@@ -271,24 +281,11 @@ func (e *Engine) TapNode(idx int) bool {
 
 	switch cl.Mark {
 	case MarkEmpty:
-		e.pushUndo()
-		cl.Mark = MarkManualCross
-		if p >= 0 {
-			e.Cells[p].Mark = MarkManualCross
-		}
-		e.RemoveEvents++
-	case MarkManualCross:
 		ok, ak, cf := e.canPlaceWithLink(idx)
 		if !ok {
-			e.pushUndo()
-			cl.Mark = MarkEmpty
-			if p >= 0 {
-				e.Cells[p].Mark = MarkEmpty
-			}
 			e.setAlert(ak, idx, cf)
-			e.recomputeBoard(false)
 			e.syncBuffers()
-			return true
+			return false
 		}
 		e.pushUndo()
 		cl.Mark = MarkPrism
@@ -303,6 +300,13 @@ func (e *Engine) TapNode(idx int) bool {
 			e.HintAction = HintNone
 			e.HintPulseTimer = 0
 		}
+	case MarkManualCross:
+		e.pushUndo()
+		cl.Mark = MarkEmpty
+		if p >= 0 && e.Cells[p].Mark == MarkManualCross {
+			e.Cells[p].Mark = MarkEmpty
+		}
+		e.RemoveEvents++
 	case MarkPrism:
 		e.pushUndo()
 		cl.Mark = MarkEmpty
@@ -310,7 +314,7 @@ func (e *Engine) TapNode(idx int) bool {
 			e.Cells[p].Mark = MarkEmpty
 		}
 		e.RemoveEvents++
-		if e.HintCell == idx && e.HintAction == HintRemoveConflict {
+		if (e.HintCell == idx || (p >= 0 && e.HintCell == p)) && e.HintAction == HintRemoveConflict {
 			e.HintCell = -1
 			e.HintAction = HintNone
 			e.HintPulseTimer = 0
@@ -440,6 +444,22 @@ func (e *Engine) BeginDrag(wx, wz float32) int {
 	return idx
 }
 
+// HoldDrag activates long-press × marker painting on the pressed starting tile.
+func (e *Engine) HoldDrag() bool {
+	if !e.DragActive || e.Phase != core.PhasePlaying || e.DragPainting {
+		return false
+	}
+	e.DragPainting = true
+	if e.paintCrossCell(e.DragStartCell, e.DragPaintMark) {
+		e.RemoveEvents++
+		e.recomputeBoard(false)
+		e.Settled = false
+		e.syncBuffers()
+		return true
+	}
+	return false
+}
+
 func (e *Engine) UpdateDrag(wx, wz float32) int {
 	if !e.DragActive || e.Phase != core.PhasePlaying {
 		return -1
@@ -512,6 +532,10 @@ func (e *Engine) FinishRestore(hintCount int) {
 		hintCount = 0
 	}
 	e.HintCount = hintCount
+	for i := 0; i < MaxGridDim; i++ {
+		e.RowFlash[i] = 0
+		e.ColFlash[i] = 0
+	}
 	e.recomputeBoard(false)
 	e.Settled = !e.isAnimating()
 	e.syncBuffers()

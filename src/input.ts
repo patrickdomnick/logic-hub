@@ -10,6 +10,7 @@ export interface InputHandlersDeps {
   sound: Soundscape;
   store: AppStore;
   getSim: () => WasmSimulation;
+  getActiveGameId: () => string;
   getActiveSheet: () => SheetName;
   toggleMenuSheet: () => void;
   runSimStep: (dt: number) => SimSnapshot;
@@ -22,6 +23,14 @@ export function attachGameInputHandlers(deps: InputHandlersDeps): void {
   const { boardStage, canvas, sound, store } = deps;
   let dragPointerId: number | null = null;
   let draggingNode = false;
+  let holdTimer: number | null = null;
+
+  const clearHoldTimer = (): void => {
+    if (holdTimer !== null) {
+      window.clearTimeout(holdTimer);
+      holdTimer = null;
+    }
+  };
 
   const pointerToWorld = (clientX: number, clientY: number): { wx: number; wz: number } | null => {
     const rect = canvas.getBoundingClientRect();
@@ -37,6 +46,7 @@ export function attachGameInputHandlers(deps: InputHandlersDeps): void {
     const hit = pointerToWorld(e.clientX, e.clientY);
     if (!hit) return;
 
+    clearHoldTimer();
     dragPointerId = e.pointerId;
     try {
       boardStage.setPointerCapture(e.pointerId);
@@ -46,7 +56,20 @@ export function attachGameInputHandlers(deps: InputHandlersDeps): void {
 
     const nodeIdx = deps.getSim().beginDrag(hit.wx, hit.wz);
     draggingNode = nodeIdx >= 0;
-    if (draggingNode) deps.markDirty();
+    if (draggingNode) {
+      if (deps.getActiveGameId() === 'chambers') {
+        const pid = e.pointerId;
+        holdTimer = window.setTimeout(() => {
+          holdTimer = null;
+          if (dragPointerId === pid && draggingNode && deps.getSim().holdDrag()) {
+            const snap = deps.runSimStep(0);
+            deps.persistActiveRun(snap);
+            deps.markDirty();
+          }
+        }, 260);
+      }
+      deps.markDirty();
+    }
   });
 
   boardStage.addEventListener('pointermove', (e) => {
@@ -57,6 +80,7 @@ export function attachGameInputHandlers(deps: InputHandlersDeps): void {
 
     if (dragPointerId === e.pointerId && draggingNode) {
       if (sim.updateDrag(hit.wx, hit.wz) >= 0) {
+        clearHoldTimer();
         const snap = deps.runSimStep(0);
         deps.persistActiveRun(snap);
       }
@@ -77,6 +101,7 @@ export function attachGameInputHandlers(deps: InputHandlersDeps): void {
 
   const finishPointer = (e: PointerEvent, commit: boolean): void => {
     if (dragPointerId !== e.pointerId) return;
+    clearHoldTimer();
     const wasDraggingNode = draggingNode;
     dragPointerId = null;
     draggingNode = false;

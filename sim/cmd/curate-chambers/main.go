@@ -18,6 +18,7 @@ type bandSpec struct {
 	mechMask   uint32
 	difficulty int
 	givenCount int
+	minPillars int
 	seedBase   uint32
 }
 
@@ -44,22 +45,23 @@ func boardFingerprint(b *chambers.BoardGen) uint64 {
 
 func main() {
 	bands := []bandSpec{
-		// Tier 1 (Lv 1..25): Classic 8x8 -> 9x9
-		{label: "Tier 1a: Classic 8x8 (2 givens)", count: 5, gridN: 8, mechMask: chambers.MechNone, difficulty: 0, givenCount: 2, seedBase: 100000},
-		{label: "Tier 1b: Classic 8x8 (1 given)", count: 5, gridN: 8, mechMask: chambers.MechNone, difficulty: 1, givenCount: 1, seedBase: 120000},
-		{label: "Tier 1c: Classic 8x8 (0 givens)", count: 5, gridN: 8, mechMask: chambers.MechNone, difficulty: 1, givenCount: 0, seedBase: 140000},
-		{label: "Tier 1d: Classic 9x9 (0 givens)", count: 10, gridN: 9, mechMask: chambers.MechNone, difficulty: 2, givenCount: 0, seedBase: 160000},
+		// Tier 1 (Lv 1..25): Guided 8x8 with space-reducing Pillars & tapering starting Prisms
+		{label: "Tier 1a: Guided 8x8 (6 givens, 7+ pillars)", count: 5, gridN: 8, mechMask: chambers.MechPillar, difficulty: 0, givenCount: 6, minPillars: 7, seedBase: 100000},
+		{label: "Tier 1b: Guided 8x8 (4 givens, 6+ pillars)", count: 5, gridN: 8, mechMask: chambers.MechPillar, difficulty: 0, givenCount: 4, minPillars: 6, seedBase: 120000},
+		{label: "Tier 1c: Guided 8x8 (3 givens, 5+ pillars)", count: 5, gridN: 8, mechMask: chambers.MechPillar, difficulty: 1, givenCount: 3, minPillars: 5, seedBase: 140000},
+		{label: "Tier 1d: Guided 8x8 (2 givens, 4+ pillars)", count: 5, gridN: 8, mechMask: chambers.MechPillar, difficulty: 1, givenCount: 2, minPillars: 4, seedBase: 160000},
+		{label: "Tier 1e: Guided 8x8 (1 given, 3+ pillars)", count: 5, gridN: 8, mechMask: chambers.MechPillar, difficulty: 1, givenCount: 1, minPillars: 3, seedBase: 180000},
 
-		// Tier 2 (Lv 26..50): + Blocked Pillars
-		{label: "Tier 2a: Pillars 9x9", count: 13, gridN: 9, mechMask: chambers.MechPillar, difficulty: 2, givenCount: 0, seedBase: 210000},
-		{label: "Tier 2b: Pillars 10x10", count: 12, gridN: 10, mechMask: chambers.MechPillar, difficulty: 3, givenCount: 0, seedBase: 250000},
+		// Tier 2 (Lv 26..50): Pure deduction + load-bearing Pillars (0 givens, 8x8 -> 9x9)
+		{label: "Tier 2a: Pillars 8x8 (0 givens)", count: 12, gridN: 8, mechMask: chambers.MechPillar, difficulty: 2, givenCount: 0, minPillars: 2, seedBase: 210000},
+		{label: "Tier 2b: Pillars 9x9 (0 givens)", count: 13, gridN: 9, mechMask: chambers.MechPillar, difficulty: 2, givenCount: 0, minPillars: 2, seedBase: 250000},
 
 		// Tier 3 (Lv 51..75): + Special 1/3 Rooms
-		{label: "Tier 3a: Special 1/3 Rooms + Pillars 9x9", count: 13, gridN: 9, mechMask: chambers.MechPillar | chambers.MechSpecialQuota, difficulty: 3, givenCount: 0, seedBase: 310000},
-		{label: "Tier 3b: Special 1/3 Rooms + Pillars 10x10", count: 12, gridN: 10, mechMask: chambers.MechPillar | chambers.MechSpecialQuota, difficulty: 3, givenCount: 0, seedBase: 350000},
+		{label: "Tier 3a: Special 1/3 Rooms + Pillars 9x9", count: 13, gridN: 9, mechMask: chambers.MechPillar | chambers.MechSpecialQuota, difficulty: 3, givenCount: 0, minPillars: 0, seedBase: 310000},
+		{label: "Tier 3b: Special 1/3 Rooms + Pillars 10x10", count: 12, gridN: 10, mechMask: chambers.MechPillar | chambers.MechSpecialQuota, difficulty: 3, givenCount: 0, minPillars: 0, seedBase: 350000},
 
 		// Tier 4 (Lv 76..100): + Linked Pads & Grand Chambers
-		{label: "Tier 4: Linked Pads + Special + Pillars 10x10", count: 25, gridN: 10, mechMask: chambers.MechPillar | chambers.MechSpecialQuota | chambers.MechLinked, difficulty: 4, givenCount: 0, seedBase: 410000},
+		{label: "Tier 4: Linked Pads + Special + Pillars 10x10", count: 25, gridN: 10, mechMask: chambers.MechPillar | chambers.MechSpecialQuota | chambers.MechLinked, difficulty: 4, givenCount: 0, minPillars: 0, seedBase: 410000},
 	}
 
 	seenFP := make(map[uint64]bool)
@@ -81,6 +83,7 @@ func main() {
 				MechMask:   b.mechMask,
 				Difficulty: b.difficulty,
 				GivenCount: b.givenCount,
+				MinPillars: b.minPillars,
 			}
 			res := chambers.GeneratePuzzleOnce(spec)
 			if !res.Solved || !chambers.MechanicsAreLoadBearing(&res) {
@@ -119,17 +122,17 @@ func main() {
 	for i, sp := range all {
 		switch i {
 		case 0:
-			sb.WriteString("\t// Tier 1 (Levels 1..25): Classic 8x8 -> 9x9\n")
+			sb.WriteString("\t// Tier 1 (Levels 1..25): Guided 8x8 with Pillars + tapering starter Prisms\n")
 		case 25:
-			sb.WriteString("\n\t// Tier 2 (Levels 26..50): + Blocked Pillars (9x9 -> 10x10)\n")
+			sb.WriteString("\n\t// Tier 2 (Levels 26..50): Pure Deduction + Blocked Pillars (8x8 -> 9x9)\n")
 		case 50:
 			sb.WriteString("\n\t// Tier 3 (Levels 51..75): + Special 1/3 Rooms & Pillars (9x9 -> 10x10)\n")
 		case 75:
 			sb.WriteString("\n\t// Tier 4 (Levels 76..100): + Linked Pads & Grand Chambers (10x10)\n")
 		}
 		sb.WriteString(fmt.Sprintf(
-			"\t{GridN: %d, Seed: 0x%08x, MechMask: 0x%x, Difficulty: %d, GivenCount: %d}, // Lv %d\n",
-			sp.GridN, sp.Seed, sp.MechMask, sp.Difficulty, sp.GivenCount, i+1,
+			"\t{GridN: %d, Seed: 0x%08x, MechMask: 0x%x, Difficulty: %d, GivenCount: %d, MinPillars: %d}, // Lv %d\n",
+			sp.GridN, sp.Seed, sp.MechMask, sp.Difficulty, sp.GivenCount, sp.MinPillars, i+1,
 		))
 	}
 	sb.WriteString("}\n")

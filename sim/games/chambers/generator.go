@@ -596,6 +596,46 @@ func GeneratePuzzleOnce(spec LevelSpec) BoardGen {
 		}
 	}
 
+	// Starter space-reducing Blocked Pillars (especially Tier 1 guided onboarding & Tier 2):
+	// Pass 0 prefers open non-adjacent cells to Given Prisms; Pass 1 fills remaining legal !sol cells.
+	if spec.MinPillars > 0 {
+		for pass := 0; pass < 2 && out.PillarCount < spec.MinPillars; pass++ {
+			offset := rng.Intn(total)
+			for oi := 0; oi < total && out.PillarCount < spec.MinPillars; oi++ {
+				idx := (oi + offset) % total
+				if out.CellKind[idx] != CellNormal || sol[idx] {
+					continue
+				}
+				if pass == 0 {
+					adjToGiven := false
+					for gi := 0; gi < total; gi++ {
+						if out.FixedPrisms[gi] && adjacentCells(idx, gi, n) {
+							adjToGiven = true
+							break
+						}
+					}
+					if adjToGiven {
+						continue
+					}
+				}
+				rm := out.CellRoom[idx]
+				if roomSize[rm] <= minRoomSize(out.RoomQuota[rm]) {
+					continue
+				}
+				out.CellKind[idx] = CellPillar
+				if isRoomConnected(n, rm, &out.CellRoom, &out.CellKind) {
+					roomSize[rm]--
+					out.PillarCount++
+				} else {
+					out.CellKind[idx] = CellNormal
+				}
+			}
+		}
+		if out.PillarCount < spec.MinPillars {
+			return out
+		}
+	}
+
 	// Phase 1: Counterexample-guided Wall-Carving Refinement.
 	// Moves non-solution alt-occupied cells across room boundaries to collapse alternate solutions.
 	type roomSnap struct {
@@ -651,6 +691,9 @@ func GeneratePuzzleOnce(spec LevelSpec) BoardGen {
 		}
 
 		maxPillars := 4
+		if spec.MinPillars+2 > maxPillars {
+			maxPillars = spec.MinPillars + 2
+		}
 		maxPairs := 1
 		if n >= 10 && rng.Intn(2) == 0 {
 			maxPairs = 2
@@ -799,20 +842,33 @@ func MechanicsAreLoadBearing(gen *BoardGen) bool {
 	if !gen.Solved {
 		return false
 	}
+	total := gen.GridN * gen.GridN
+	hasGivens := false
+	for i := 0; i < total; i++ {
+		if gen.FixedPrisms[i] {
+			hasGivens = true
+			break
+		}
+	}
 	if (gen.MechMask & MechPillar) != 0 {
-		if gen.PillarCount < 1 {
-			return false
-		}
-		noPil := gen.toProblem()
-		total := gen.GridN * gen.GridN
-		for i := 0; i < total; i++ {
-			if noPil.CellKind[i] == CellPillar {
-				noPil.CellKind[i] = CellNormal
+		if hasGivens {
+			if gen.PillarCount < 2 {
+				return false
 			}
-		}
-		cnt, complete := CountSolutions(&noPil, 2, 8000, nil)
-		if complete && cnt == 1 {
-			return false
+		} else {
+			if gen.PillarCount < 1 {
+				return false
+			}
+			noPil := gen.toProblem()
+			for i := 0; i < total; i++ {
+				if noPil.CellKind[i] == CellPillar {
+					noPil.CellKind[i] = CellNormal
+				}
+			}
+			cnt, complete := CountSolutions(&noPil, 2, 8000, nil)
+			if complete && cnt == 1 {
+				return false
+			}
 		}
 	}
 	if (gen.MechMask & MechSpecialQuota) != 0 {

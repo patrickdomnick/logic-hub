@@ -71,10 +71,22 @@ func (e *Engine) syncBuffers() {
 		e.Scene[SceneLinesOffset+k] = 0
 	}
 	for r := 0; r < n && r < MaxGridDim; r++ {
-		e.Scene[SceneLinesOffset+r] = float32(e.RowPlaced[r])
+		rf := e.RowFlash[r] / 0.65
+		if rf < 0 {
+			rf = 0
+		} else if rf > 0.96 {
+			rf = 0.96
+		}
+		e.Scene[SceneLinesOffset+r] = float32(e.RowPlaced[r]) + rf*0.5
 	}
 	for c := 0; c < n && c < MaxGridDim; c++ {
-		e.Scene[SceneLinesOffset+12+c] = float32(e.ColPlaced[c])
+		cf := e.ColFlash[c] / 0.65
+		if cf < 0 {
+			cf = 0
+		} else if cf > 0.96 {
+			cf = 0.96
+		}
+		e.Scene[SceneLinesOffset+12+c] = float32(e.ColPlaced[c]) + cf*0.5
 	}
 
 	// --- 4. Rooms (MaxRooms * 4 = 64 floats) ---

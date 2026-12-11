@@ -306,7 +306,7 @@ test('Chambers: mobile portrait & desktop framing, tap cycle, Auto-Crossout togg
   const chMobPng = await page.screenshot({ path: testInfo.outputPath('chambers-mobile.png') });
   expect(analyzePngPixels(chMobPng).contrastP95P05).toBeGreaterThan(0.15);
 
-  // Solve telemetry for Level 1 & verify Empty -> ManualCross -> Prism -> Empty tap cycle
+  // Solve telemetry for Level 1 & verify 1-tap Empty <-> Prism toggle + hold-to-mark X
   const { nodes: lv1Nodes, props: lv1Props } = await page.evaluate(() => ({
     nodes: window.__GAME_TEST__!.getNodes(),
     props: window.__GAME_TEST__!.getProps(),
@@ -316,12 +316,29 @@ test('Chambers: mobile portrait & desktop framing, tap cycle, Auto-Crossout togg
   expect(tapTargetIdx).toBeGreaterThanOrEqual(0);
 
   await touchNodeAt(page, tapTargetIdx);
-  await page.evaluate(() => window.__GAME_TEST__!.stepTicks(4));
-  expect((await page.evaluate((i) => window.__GAME_TEST__!.getNodes()[i].connected, tapTargetIdx))).toBe(1);
+  await page.evaluate(() => window.__GAME_TEST__!.stepTicks(12));
+  expect((await page.evaluate((i) => window.__GAME_TEST__!.getNodes()[i].connected, tapTargetIdx))).toBe(2);
+  await page.screenshot({ path: testInfo.outputPath('chambers-player-prism.png') });
 
   await touchNodeAt(page, tapTargetIdx);
   await page.evaluate(() => window.__GAME_TEST__!.stepTicks(4));
-  expect((await page.evaluate((i) => window.__GAME_TEST__!.getNodes()[i].connected, tapTargetIdx))).toBe(2);
+  expect((await page.evaluate((i) => window.__GAME_TEST__!.getNodes()[i].connected, tapTargetIdx))).toBe(0);
+
+  // Real pointer hold (>=260ms) paints × marker (1), single tap clears back to Empty (0)
+  const holdInfo = await page.evaluate((idx) => {
+    const n = window.__GAME_TEST__!.getNodes()[idx];
+    const rect = document.getElementById('game-canvas')!.getBoundingClientRect();
+    return { wx: n.wx, wy: n.wy, wz: n.wz, left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+  }, tapTargetIdx);
+  const hProj = projectWorldToScreen(holdInfo.wx, holdInfo.wy, holdInfo.wz, holdInfo.width / holdInfo.height);
+  const hx = holdInfo.left + hProj.screenX * holdInfo.width;
+  const hy = holdInfo.top + hProj.screenY * holdInfo.height;
+  await page.mouse.move(hx, hy);
+  await page.mouse.down();
+  await page.waitForTimeout(320);
+  await page.mouse.up();
+  await page.evaluate(() => window.__GAME_TEST__!.stepTicks(4));
+  expect((await page.evaluate((i) => window.__GAME_TEST__!.getNodes()[i].connected, tapTargetIdx))).toBe(1);
 
   await touchNodeAt(page, tapTargetIdx);
   await page.evaluate(() => window.__GAME_TEST__!.stepTicks(4));
@@ -337,27 +354,56 @@ test('Chambers: mobile portrait & desktop framing, tap cycle, Auto-Crossout togg
   await expect(page.locator('#val-auto-crossout')).toHaveText('On');
   await page.evaluate(() => window.__GAME_TEST__!.openSheet('none'));
 
-  // Hint + Undo + Reset
+  // Visual-only Hint (place target gold star + remove wrong crimson prism), no hint banner text
   await page.click('#btn-hud-hint');
   await page.evaluate(() => window.__GAME_TEST__!.stepTicks(6));
   const afterHintSnap = await page.evaluate(() => window.__GAME_TEST__!.getSnapshot());
   expect(afterHintSnap.hintCount).toBe(1);
   expect(afterHintSnap.hintEdge).toBeGreaterThanOrEqual(0);
-  await expect(page.locator('#hud-alert')).toBeVisible();
+  await expect(page.locator('#hud-alert')).toBeHidden();
+  const chHintPng = await page.screenshot({ path: testInfo.outputPath('chambers-hint.png') });
+  expect(analyzePngPixels(chHintPng).contrastP95P05).toBeGreaterThan(0.15);
+  expect(diffPngPct(chMobPng, chHintPng)).toBeGreaterThan(0.1);
 
   await page.click('#btn-hud-reset');
   await page.evaluate(() => window.__GAME_TEST__!.stepTicks(4));
   expect((await page.evaluate(() => window.__GAME_TEST__!.getSnapshot())).hintCount).toBe(0);
   await expect(page.locator('#hud-hinted')).toBeHidden();
 
-  // Solve Level 1 cleanly with real touch taps -> completion modal -> Next Level unlocks Level 2
+  // Wrong-Prism crimson hint check (also clears HUD alert)
+  let wrongCell = -1;
+  for (let i = 0; i < lv1Nodes.length; i++) {
+    if (lv1Nodes[i].kind === 0 && !lv1Sol[i]) {
+      await page.evaluate((idx) => window.__GAME_TEST__!.tapNode(idx), i);
+      if ((await page.evaluate((idx) => window.__GAME_TEST__!.getNodes()[idx].connected, i)) === 2) {
+        wrongCell = i;
+        break;
+      }
+    }
+  }
+  expect(wrongCell).toBeGreaterThanOrEqual(0);
+  await page.click('#btn-hud-hint');
+  await page.evaluate(() => window.__GAME_TEST__!.stepTicks(6));
+  const wrongHintSnap = await page.evaluate(() => window.__GAME_TEST__!.getSnapshot());
+  expect(wrongHintSnap.hintAction).toBe(2);
+  expect(wrongHintSnap.hintEdge).toBe(wrongCell);
+  await expect(page.locator('#hud-alert')).toBeHidden();
+  await page.screenshot({ path: testInfo.outputPath('chambers-hint-wrong.png') });
+
+  await page.click('#btn-hud-reset');
+  await page.evaluate(() => window.__GAME_TEST__!.stepTicks(4));
+  expect((await page.evaluate(() => window.__GAME_TEST__!.getSnapshot())).hintCount).toBe(0);
+  await expect(page.locator('#hud-hinted')).toBeHidden();
+
+  // Solve Level 1 cleanly with real 1-tap touch taps -> completion modal -> Next Level unlocks Level 2
   for (let i = 0; i < lv1Nodes.length; i++) {
     if (!lv1Sol[i]) continue;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const mark = await page.evaluate((idx) => window.__GAME_TEST__!.getNodes()[idx].connected, i);
-      if (mark === 2) break;
+    const mark = await page.evaluate((idx) => window.__GAME_TEST__!.getNodes()[idx].connected, i);
+    if (mark === 2) continue;
+    if (mark === 1) {
       await touchNodeAt(page, i);
     }
+    await touchNodeAt(page, i);
   }
   await page.evaluate(() => window.__GAME_TEST__!.stepTicks(120));
   expect((await page.evaluate(() => window.__GAME_TEST__!.getSnapshot())).phase).toBe('complete');
@@ -370,7 +416,7 @@ test('Chambers: mobile portrait & desktop framing, tap cycle, Auto-Crossout togg
 
   // Verify Tier 2 (Lv 26), Tier 3 (Lv 51), Tier 4 (Lv 76), and Daily (20261211)
   for (const [lvlIdx, minGrid] of [
-    [25, 9],
+    [25, 8],
     [50, 9],
     [75, 10],
   ] as const) {

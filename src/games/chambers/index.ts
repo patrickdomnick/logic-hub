@@ -15,15 +15,6 @@ const CHAMBERS_ALERTS: Record<number, TranslationKey> = {
   6: 'chambers.alert.linked',
 };
 
-const CHAMBERS_HINTS: Record<number, TranslationKey> = {
-  1: 'chambers.hint.room',
-  2: 'chambers.hint.remove',
-  3: 'chambers.hint.line',
-  4: 'chambers.hint.squeeze',
-  5: 'chambers.hint.linked',
-  6: 'chambers.hint.deduction',
-};
-
 export const CHAMBERS_PLUGIN: GamePlugin = {
   id: 'chambers',
   nameKey: 'game.chambers.name',
@@ -36,14 +27,14 @@ export const CHAMBERS_PLUGIN: GamePlugin = {
     'game.chambers.rule5',
   ],
   alertKeys: CHAMBERS_ALERTS,
-  hintKeys: CHAMBERS_HINTS,
+  hintKeys: {},
   wasmUrl: './games/chambers.wasm',
   shaderCode: `${commonWgsl}\n${chambersWgsl}`,
   sceneFloats: CHAMBERS_SCENE_FLOATS,
   curatedCount: 100,
   tiers: [
-    { id: 'classic', labelKey: 'game.chambers.tier1', rangeLabel: '1–25 · 8×8–9×9', startIndex: 0, endIndex: 24 },
-    { id: 'pillars', labelKey: 'game.chambers.tier2', rangeLabel: '26–50 · 9×9–10×10', startIndex: 25, endIndex: 49 },
+    { id: 'classic', labelKey: 'game.chambers.tier1', rangeLabel: '1–25 · 8×8', startIndex: 0, endIndex: 24 },
+    { id: 'pillars', labelKey: 'game.chambers.tier2', rangeLabel: '26–50 · 8×8–9×9', startIndex: 25, endIndex: 49 },
     { id: 'specials', labelKey: 'game.chambers.tier3', rangeLabel: '51–75 · 9×9–10×10', startIndex: 50, endIndex: 74 },
     { id: 'linked', labelKey: 'game.chambers.tier4', rangeLabel: '76–100 · 10×10', startIndex: 75, endIndex: 99 },
   ],

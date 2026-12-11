@@ -16,6 +16,7 @@ export interface SimExports {
   sim_right_click_world: (wx: number, wz: number) => number;
   sim_hover_world: (wx: number, wz: number) => number;
   sim_begin_drag: (wx: number, wz: number) => number;
+  sim_hold_drag?: () => number;
   sim_update_drag: (wx: number, wz: number) => number;
   sim_end_drag: (wx: number, wz: number) => number;
   sim_tap_node: (idx: number) => number;
@@ -418,6 +419,10 @@ export class WasmSimulation {
 
   beginDrag(wx: number, wz: number): number {
     return this.exports.sim_begin_drag(wx, wz);
+  }
+
+  holdDrag(): boolean {
+    return this.exports.sim_hold_drag?.() === 1;
   }
 
   updateDrag(wx: number, wz: number): number {
