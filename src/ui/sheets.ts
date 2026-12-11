@@ -313,6 +313,12 @@ export function createSheetsController(deps: SheetsDeps) {
     }
 
     setSheet('levels');
+    requestAnimationFrame(() => {
+      const target =
+        container.querySelector<HTMLElement>('.lvl-btn.is-current') ??
+        Array.from(container.querySelectorAll<HTMLElement>('.lvl-btn:not(:disabled)')).at(-1);
+      target?.scrollIntoView({ block: 'center', behavior: 'instant' });
+    });
   };
 
   const openRulesSheet = (gameId = deps.getActiveGameId()): void => {
@@ -522,6 +528,21 @@ export function createSheetsController(deps: SheetsDeps) {
     msgEl.value = '';
     byId('feedback-status').textContent = t('feedback.sent');
   });
+
+  const backdropTargets: Array<[Exclude<ActiveSheet, 'none' | 'complete'>, () => void]> = [
+    ['menu', () => setSheet('none')],
+    ['levels', () => setSheet(returnSheet)],
+    ['rules', () => setSheet(returnSheet)],
+    ['settings', () => setSheet(returnSheet)],
+    ['profile', () => setSheet(returnSheet)],
+    ['leaderboard', () => setSheet(returnSheet)],
+    ['feedback', () => setSheet(returnSheet)],
+  ];
+  for (const [key, onDismiss] of backdropTargets) {
+    byId(`sheet-${key}`).addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) onDismiss();
+    });
+  }
 
   return {
     getActiveSheet: () => activeSheet,

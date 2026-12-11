@@ -1,5 +1,6 @@
 import { Soundscape } from './audio/soundscape';
 import { createBackendClient, type LeaderboardKind } from './backend';
+import { projectWorldToScreen } from './camera';
 import { dateKeyToNumber, formatDateKey, resolveTrustedDateKey } from './clock';
 import { DEFAULT_CONFIG, loadLiveConfig, type LiveConfig } from './config';
 import { initErrorReporter, installGlobalErrorListeners, reportClientError } from './errorReporter';
@@ -19,6 +20,7 @@ import {
   type AppStore,
 } from './store';
 import { installTestBridge } from './testBridge';
+import { spawnCallout } from './ui/fx';
 import { byId, createSheetsController } from './ui/sheets';
 import { type SimSnapshot, WasmSimulation } from './wasmBridge';
 import './style.css';
@@ -65,6 +67,7 @@ async function boot(): Promise<void> {
   const sound = new Soundscape(store.settings.muted);
   attachHapticOverlays([
     'btn-hud-menu',
+    'hud-mode',
     'btn-hud-ranks',
     'btn-hud-undo',
     'btn-hud-reset',
@@ -72,6 +75,9 @@ async function boot(): Promise<void> {
     'btn-hud-levels',
     'btn-next-level',
     'btn-replay-level',
+    'btn-complete-ranks',
+    'btn-complete-menu',
+    'btn-close-menu',
   ]);
 
   let currentDateKey = formatDateKey(new Date());
@@ -80,6 +86,7 @@ async function boot(): Promise<void> {
 
   let completionRecorded = false;
   let completionPresented = false;
+  const prevSatisfiedNodes = new Set<number>();
 
   const wasmCache = new Map<string, WasmSimulation>();
   let config: LiveConfig = DEFAULT_CONFIG;
@@ -172,6 +179,8 @@ async function boot(): Promise<void> {
       total: snap.progressTotal,
     });
     byId('hud-hinted').hidden = snap.hintCount === 0;
+    byId<HTMLButtonElement>('btn-hud-undo').disabled = snap.undoCount === 0;
+    byId<HTMLButtonElement>('btn-hud-reset').disabled = snap.activeEdges === 0 && snap.hintCount === 0;
 
     const alertEl = byId('hud-alert');
     let alertText = '';
@@ -183,6 +192,37 @@ async function boot(): Promise<void> {
 
     alertEl.textContent = alertText;
     alertEl.hidden = alertText.length === 0;
+  };
+
+  const syncSatisfiedBaseline = (): void => {
+    prevSatisfiedNodes.clear();
+    for (const nd of sim.getNodes()) {
+      if (nd.target > 0 && nd.connected === nd.target) {
+        prevSatisfiedNodes.add(nd.index);
+      }
+    }
+  };
+
+  const syncStationCallouts = (snap: SimSnapshot): void => {
+    const nodes = sim.getNodes();
+    const rect = canvas.getBoundingClientRect();
+    const fxLayer = byId('fx-layer');
+    const aspect = rect.width / Math.max(1, rect.height);
+    for (const nd of nodes) {
+      const sat = nd.target > 0 && nd.connected === nd.target;
+      const wasSat = prevSatisfiedNodes.has(nd.index);
+      if (sat && !wasSat) {
+        prevSatisfiedNodes.add(nd.index);
+        if (snap.phase === 'playing' && rect.width > 0 && rect.height > 0) {
+          const proj = projectWorldToScreen(nd.wx, nd.wy + 0.08, nd.wz, aspect);
+          if (proj.screenX >= 0 && proj.screenX <= 1 && proj.screenY >= 0 && proj.screenY <= 1) {
+            spawnCallout(fxLayer, '✓', proj.screenX * rect.width, proj.screenY * rect.height, true);
+          }
+        }
+      } else if (!sat && wasSat) {
+        prevSatisfiedNodes.delete(nd.index);
+      }
+    }
   };
 
   const recordCompletion = (snap: SimSnapshot): void => {
@@ -207,6 +247,7 @@ async function boot(): Promise<void> {
     sim.step(dt);
     const snap = sim.getSnapshot();
     sound.syncEvents(snap.audio, snap.progressDone, store.settings.hapticsEnabled);
+    if (dt === 0) syncStationCallouts(snap);
     renderHud(snap);
     if (snap.phase === 'complete') {
       if (!completionRecorded) {
@@ -253,6 +294,7 @@ async function boot(): Promise<void> {
   const resetRunFlags = (): void => {
     completionRecorded = false;
     completionPresented = false;
+    prevSatisfiedNodes.clear();
   };
 
   const activateGame = async (gameId: string): Promise<void> => {
@@ -580,6 +622,7 @@ async function boot(): Promise<void> {
   applySolarAndTheme();
   const bootSnap = sim.getSnapshot();
   sound.resetSyncBaseline(bootSnap.audio);
+  syncSatisfiedBaseline();
   renderHud(bootSnap);
   sheets.setSheet('none');
   renderFrame();
