@@ -46,4 +46,5 @@ Every agent in this repo follows these rules.
 ## 4. Autonomous Playtest Contract & Git Hygiene
 
 - Keep `window.__GAME_TEST__` (`src/testBridge.ts`) backward-compatible: extend, never break.
-- Never commit `node_modules/`, `dist/`, `test-results/`, `.wrangler/`, or `public/game.wasm`.
+- **Solo-dev workflow**: commit and push directly to `main` using Conventional Commits (unless blocked by environment sandbox policy), always verify end-to-end (`pnpm verify` locally and check the live GitHub Pages result at `https://patrickdomnick.github.io/logic-hub/` after deploys), and keep [`README.md`](README.md) plus the GitHub repository description aligned with actual project state.
+- Never commit `node_modules/`, `dist/`, `test-results/`, `.wrangler/`, `public/game.wasm`, or `public/games/*.wasm`.
