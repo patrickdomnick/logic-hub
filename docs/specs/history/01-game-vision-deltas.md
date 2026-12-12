@@ -35,6 +35,12 @@ Search this file with `grep -n` rather than loading it whole. Add a dated delta 
 - **Shared Architectural Frame & Studio Backdrop (`src/renderer/common.wgsl`)**: Introduced `evalOuterBorderShade` (mitered rails, inner brass fillet & recessed shadow channel, outer chamfered pinstripe, 45° corner clasps + domed brass rivets, plus recessed 2-pip sockets in Chambers) and `evalStudioBackdrop` (atelier drafting grid, concentric compass halo, grounded board drop shadow) shared across Bridges and Chambers.
 - **First-Load Hub Onboarding & Deduction Guidelines (`src/ui/hub.ts`, `src/store.ts`, `src/ui/sheets.ts`)**: Added `AuthState.onboarded` (inferring `true` cleanly for migrating returning players); fresh loads spawn onto the interactive Hub with inline Solver Name + 6-color Avatar Swatch + Shuffle Name selector, promise pills, custom inline SVG mini-board previews, `Goal`/`Controls`/`Progression` specs, mechanic chips, progress meters, and per-game **Deduction Guidelines** in `#sheet-rules`.
 
+## 7. Game #3 — Trails (`trails`) (`2026-12-12`)
+- Added self-contained **Trails** WASM simulation (`sim/games/trails/` → `public/games/trails.wasm`, `SceneFloats = 1068`), WebGPU `O(1)` neighborhood raytracer (`src/games/trails/shader.wgsl`), and client plugin (`src/games/trails/index.ts`).
+- Implemented *Wanderwege*/Slitherlink single-closed-loop rules with crisp `1–3` SDF numerals (zero `0` digits) plus 3 spatial mechanics: **Blocked Squares** (basalt `0`-edge monoliths), **Blocked Borders** (obsidian wall beams), and **Corner Beacons** (vertex lantern posts debuting at `4×4`).
+- Curated 100 solver-verified unique-solution zero-guess seeds (`sim/cmd/curate-trails` → `sim/games/trails/seeds.go`) following a **4-tier sawtooth (zig-zag) difficulty curve** across `3×3 → 6×6`, where each size jump introduces space-reducing barriers first, then transitions to Borders + Corner Beacons, and culminates in Pure Classic deduction before stepping up in size.
+- Added 1-tap `Empty ↔ Trail`, fluid border drag-tracing in 1 Undo step, `260ms` long-press/drag & desktop right-click `×` marking, zero-spoiler Auto-Crossout, live hard/soft guardrails, visual-only Hints, and isolated Worker leaderboards + PWA precaching + ABI contracts.
+
 | Version | Summary | Verification |
 | :--- | :--- | :--- |
 | `0.1.0` | Initial standalone template release | `pnpm verify` |
@@ -43,3 +49,4 @@ Search this file with `grep -n` rather than loading it whole. Add a dated delta 
 | `0.3.0` | Game #2 Chambers (Pillars, Special 1/3 Rooms, Linked Pads), 100 curated seeds, Auto-Crossout & deductive hints | `pnpm verify` + `pnpm playtest:ai` |
 | `0.4.0` | Chambers guided Pillars onboarding, 6-color obsidian rooms, bolted starters vs crystalline Prisms, 1-tap + hold/drag `×`, row/col sweeps & visual-only hints | `pnpm verify` + `pnpm playtest:ai` |
 | `0.5.0` | Chambers room-completion highlight sweep, shared architectural mitered frame & studio backdrop, lively first-load Hub onboarding & Deduction Guidelines | `pnpm verify` + AI playtest (Bridges & Chambers) |
+| `feat/trails-game` | Game #3 Trails (`3×3 → 6×6` sawtooth progression, Blocked Squares/Borders, Corner Beacons, fluid drag/hold controls, 100 zero-guess curated seeds) | `pnpm verify` |

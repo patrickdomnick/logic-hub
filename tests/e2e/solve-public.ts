@@ -361,3 +361,214 @@ export function solvePublicChambers(
   if (!solved) throw new Error('Public Chambers E2E solver failed to solve board');
   return Array.from(solved, (v) => v === 1);
 }
+
+/**
+ * Zero-spoiler Trails (Slitherlink + Barriers + Corner Beacons) solver operating
+ * strictly on public NodeTelemetry, EdgeTelemetry, and PropTelemetry.
+ */
+export function solvePublicTrails(
+  nodes: readonly NodeTelemetry[],
+  edges: readonly EdgeTelemetry[],
+  props: readonly PropTelemetry[],
+  gridN: number,
+): boolean[] {
+  const n = gridN;
+  const totalCells = n * n;
+  const vTotal = (n + 1) * (n + 1);
+  const eTotal = edges.length;
+  const hCount = n * (n + 1);
+  const stride = n + 1;
+
+  const clues = new Int8Array(totalCells);
+  for (let i = 0; i < totalCells; i++) {
+    clues[i] = nodes[i].target;
+  }
+  const blockedEdge = new Uint8Array(eTotal);
+  const vEdges: number[][] = Array.from({ length: vTotal }, () => []);
+  for (let e = 0; e < eTotal; e++) {
+    if (edges[e].hasOverpass) blockedEdge[e] = 1;
+    vEdges[edges[e].a].push(e);
+    vEdges[edges[e].b].push(e);
+  }
+  const beacons = new Uint8Array(vTotal);
+  for (const p of props) {
+    if (p.kind === 3 && p.pflags >= 0 && p.pflags < vTotal) {
+      beacons[p.pflags] = 1;
+    }
+  }
+  const cellEdgesArr: number[][] = Array.from({ length: totalCells }, (_, i) => {
+    const r = Math.floor(i / n);
+    const c = i % n;
+    return [r * n + c, hCount + r * stride + (c + 1), (r + 1) * n + c, hCount + r * stride + c];
+  });
+
+  // val: -1 unknown, 0 off, 1 on
+  const propagate = (val: Int8Array): boolean => {
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (let i = 0; i < totalCells; i++) {
+        const clue = clues[i];
+        if (clue <= 0) continue;
+        let on = 0;
+        let unk = 0;
+        for (const e of cellEdgesArr[i]) {
+          if (val[e] === 1) on++;
+          else if (val[e] === -1) unk++;
+        }
+        if (on > clue || on + unk < clue) return false;
+        if (unk === 0) continue;
+        if (on === clue) {
+          for (const e of cellEdgesArr[i]) {
+            if (val[e] === -1) {
+              val[e] = 0;
+              changed = true;
+            }
+          }
+        } else if (on + unk === clue) {
+          for (const e of cellEdgesArr[i]) {
+            if (val[e] === -1) {
+              val[e] = 1;
+              changed = true;
+            }
+          }
+        }
+      }
+      for (let v = 0; v < vTotal; v++) {
+        let on = 0;
+        let unk = 0;
+        for (const e of vEdges[v]) {
+          if (val[e] === 1) on++;
+          else if (val[e] === -1) unk++;
+        }
+        if (on > 2 || (on === 1 && unk === 0)) return false;
+        if (beacons[v] && on + unk < 2) return false;
+        if (unk === 0) continue;
+        if (on === 2 || (on === 0 && unk === 1 && !beacons[v])) {
+          for (const e of vEdges[v]) {
+            if (val[e] === -1) {
+              val[e] = 0;
+              changed = true;
+            }
+          }
+        } else if (on === 1 && unk === 1) {
+          for (const e of vEdges[v]) {
+            if (val[e] === -1) {
+              val[e] = 1;
+              changed = true;
+            }
+          }
+        } else if (beacons[v] && on + unk === 2) {
+          for (const e of vEdges[v]) {
+            if (val[e] === -1) {
+              val[e] = 1;
+              changed = true;
+            }
+          }
+        }
+      }
+    }
+    return true;
+  };
+
+  const checkSolved = (val: Int8Array): 'yes' | 'no' | 'continue' => {
+    const deg = new Int8Array(vTotal);
+    const active: number[] = [];
+    for (let e = 0; e < eTotal; e++) {
+      if (val[e] === 1) {
+        active.push(e);
+        deg[edges[e].a]++;
+        deg[edges[e].b]++;
+      }
+    }
+    if (active.length === 0) return 'continue';
+    for (let v = 0; v < vTotal; v++) {
+      if (deg[v] > 2) return 'no';
+    }
+
+    // Check closed components
+    const visE = new Uint8Array(eTotal);
+    let closedComps = 0;
+    let totalComps = 0;
+    for (const startE of active) {
+      if (visE[startE]) continue;
+      totalComps++;
+      let isClosed = true;
+      const q = [edges[startE].a, edges[startE].b];
+      visE[startE] = 1;
+      const visV = new Set<number>(q);
+      while (q.length > 0) {
+        const v = q.shift()!;
+        if (deg[v] !== 2) isClosed = false;
+        for (const ne of vEdges[v]) {
+          if (val[ne] !== 1 || visE[ne]) continue;
+          visE[ne] = 1;
+          for (const nv of [edges[ne].a, edges[ne].b]) {
+            if (!visV.has(nv)) {
+              visV.add(nv);
+              q.push(nv);
+            }
+          }
+        }
+      }
+      if (isClosed) closedComps++;
+    }
+    if (closedComps === 0) return 'continue';
+    if (closedComps > 1 || totalComps > 1) return 'no';
+
+    for (let i = 0; i < totalCells; i++) {
+      if (clues[i] <= 0) continue;
+      let on = 0;
+      for (const e of cellEdgesArr[i]) if (val[e] === 1) on++;
+      if (on !== clues[i]) return 'no';
+    }
+    for (let v = 0; v < vTotal; v++) {
+      if (beacons[v] && deg[v] !== 2) return 'no';
+    }
+    return 'yes';
+  };
+
+  const init = new Int8Array(eTotal).fill(-1);
+  for (let e = 0; e < eTotal; e++) {
+    if (blockedEdge[e]) init[e] = 0;
+  }
+
+  let steps = 0;
+  const search = (state: Int8Array): Int8Array | null => {
+    steps++;
+    if (steps > 80_000 || !propagate(state)) return null;
+    const status = checkSolved(state);
+    if (status === 'yes') return state;
+    if (status === 'no') return null;
+
+    let bestE = -1;
+    let bestScore = -1;
+    for (let e = 0; e < eTotal; e++) {
+      if (state[e] !== -1) continue;
+      let score = 0;
+      for (const v of [edges[e].a, edges[e].b]) {
+        let onV = 0;
+        for (const ve of vEdges[v]) if (state[ve] === 1) onV++;
+        if (onV === 1) score += 40;
+        if (beacons[v]) score += 15;
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        bestE = e;
+      }
+    }
+    if (bestE < 0) return null;
+
+    const b1 = state.slice();
+    b1[bestE] = 1;
+    const r1 = search(b1);
+    if (r1) return r1;
+    const b0 = state.slice();
+    b0[bestE] = 0;
+    return search(b0);
+  };
+
+  const sol = search(init);
+  if (!sol) throw new Error('Public Trails E2E solver failed to solve board');
+  return Array.from(sol, (v) => v === 1);
+}

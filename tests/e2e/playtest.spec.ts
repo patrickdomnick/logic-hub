@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { projectWorldToScreen } from '../../src/camera';
 import { analyzePngPixels, diffPngPct } from './pixel-audit';
-import { solvePublicBoard, solvePublicChambers } from './solve-public';
+import { solvePublicBoard, solvePublicChambers, solvePublicTrails } from './solve-public';
 
 function attachRuntimeGuards(page: Page) {
   const errors: string[] = [];
@@ -21,6 +21,16 @@ async function touchNodeAt(page: Page, nodeIdx: number): Promise<void> {
     const rect = document.getElementById('game-canvas')!.getBoundingClientRect();
     return { wx: n.wx, wy: n.wy, wz: n.wz, left: rect.left, top: rect.top, width: rect.width, height: rect.height };
   }, nodeIdx);
+  const proj = projectWorldToScreen(info.wx, info.wy, info.wz, info.width / info.height);
+  await page.touchscreen.tap(info.left + proj.screenX * info.width, info.top + proj.screenY * info.height);
+}
+
+async function touchEdgeAt(page: Page, edgeIdx: number): Promise<void> {
+  const info = await page.evaluate((idx) => {
+    const e = window.__GAME_TEST__!.getEdges()[idx];
+    const rect = document.getElementById('game-canvas')!.getBoundingClientRect();
+    return { wx: e.midX, wy: 0.04, wz: e.midZ, left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+  }, edgeIdx);
   const proj = projectWorldToScreen(info.wx, info.wy, info.wz, info.width / info.height);
   await page.touchscreen.tap(info.left + proj.screenX * info.width, info.top + proj.screenY * info.height);
 }
@@ -55,6 +65,8 @@ test('Mobile iPhone 16 portrait: direct resume, PWA assets, touch raycast, 0-FPS
     '/config.json',
     '/version.json',
     '/games/bridges.wasm',
+    '/games/chambers.wasm',
+    '/games/trails.wasm',
   ]) {
     expect((await request.get(asset)).status(), `Asset ${asset} status`).toBe(200);
   }
@@ -520,6 +532,274 @@ test('Chambers: mobile portrait & desktop framing, tap cycle, Auto-Crossout togg
   expect((await dPage.evaluate((i) => window.__GAME_TEST__!.getNodes()[i].connected, deskCell.index))).toBe(1);
   await dPage.mouse.click(rx, ry, { button: 'right' });
   expect((await dPage.evaluate((i) => window.__GAME_TEST__!.getNodes()[i].connected, deskCell.index))).toBe(0);
+
+  await dPage.keyboard.press('h');
+  expect((await dPage.evaluate(() => window.__GAME_TEST__!.getSnapshot())).hintCount).toBe(1);
+  await dPage.keyboard.press('r');
+  expect((await dPage.evaluate(() => window.__GAME_TEST__!.getSnapshot())).hintCount).toBe(0);
+
+  expect(dErrors).toEqual([]);
+  await dCtx.close();
+});
+
+test('Trails: mobile portrait & desktop framing, tap/drag/hold controls, visual-only Hint, sawtooth Tiers 1-4 & Daily', async ({
+  page,
+  browser,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  const errors = attachRuntimeGuards(page);
+
+  await page.goto('/');
+  await page.waitForFunction(() => Boolean(window.__GAME_TEST__), null, { timeout: 25_000 });
+  await page.evaluate(async () => {
+    await window.__GAME_TEST__!.selectGame('trails');
+    window.__GAME_TEST__!.startLevel(0);
+    await window.__GAME_TEST__!.stepTicks(6);
+  });
+
+  const initSnap = await page.evaluate(() => window.__GAME_TEST__!.getSnapshot());
+  expect(await page.evaluate(() => window.__GAME_TEST__!.getActiveGameId())).toBe('trails');
+  expect(initSnap.gridCols).toBe(3);
+  expect(initSnap.phase).toBe('playing');
+
+  // Verify 0-FPS idle at rest
+  const f0 = await page.evaluate(() => window.__GAME_TEST__!.getRendererDiagnostics()!.renderedFrames);
+  await page.waitForTimeout(450);
+  const f1 = await page.evaluate(() => window.__GAME_TEST__!.getRendererDiagnostics()!.renderedFrames);
+  expect(f1 - f0).toBe(0);
+
+  const trMobPng = await page.screenshot({ path: testInfo.outputPath('trails-mobile.png') });
+  expect(analyzePngPixels(trMobPng).contrastP95P05).toBeGreaterThan(0.15);
+
+  // Solve telemetry for Level 1 & verify 1-tap Empty <-> Trail toggle
+  const { nodes: lv1Nodes, edges: lv1Edges, props: lv1Props } = await page.evaluate(() => ({
+    nodes: window.__GAME_TEST__!.getNodes(),
+    edges: window.__GAME_TEST__!.getEdges(),
+    props: window.__GAME_TEST__!.getProps(),
+  }));
+  const lv1Sol = solvePublicTrails(lv1Nodes, lv1Edges, lv1Props, initSnap.gridCols);
+  const solEdgeIndices = lv1Edges.map((_, i) => i).filter((i) => lv1Sol[i]);
+  expect(solEdgeIndices.length).toBeGreaterThanOrEqual(4);
+
+  const tapEdgeIdx = solEdgeIndices[0];
+  await touchEdgeAt(page, tapEdgeIdx);
+  await page.evaluate(() => window.__GAME_TEST__!.stepTicks(10));
+  expect((await page.evaluate((i) => window.__GAME_TEST__!.getEdges()[i].count, tapEdgeIdx))).toBe(1);
+
+  await touchEdgeAt(page, tapEdgeIdx);
+  await page.evaluate(() => window.__GAME_TEST__!.stepTicks(6));
+  expect((await page.evaluate((i) => window.__GAME_TEST__!.getEdges()[i].count, tapEdgeIdx))).toBe(0);
+
+  // Real pointer drag-to-trace across 2 adjacent solution edges grouped as 1 Undo step
+  let dragE1 = -1;
+  let dragE2 = -1;
+  for (let i = 0; i < solEdgeIndices.length && dragE1 < 0; i++) {
+    const ea = lv1Edges[solEdgeIndices[i]];
+    for (let j = i + 1; j < solEdgeIndices.length; j++) {
+      const eb = lv1Edges[solEdgeIndices[j]];
+      if (ea.a === eb.a || ea.a === eb.b || ea.b === eb.a || ea.b === eb.b) {
+        dragE1 = solEdgeIndices[i];
+        dragE2 = solEdgeIndices[j];
+        break;
+      }
+    }
+  }
+  expect(dragE1).toBeGreaterThanOrEqual(0);
+  const dragCoords = await page.evaluate(
+    ({ i1, i2 }) => {
+      const e1 = window.__GAME_TEST__!.getEdges()[i1];
+      const e2 = window.__GAME_TEST__!.getEdges()[i2];
+      const r = document.getElementById('game-canvas')!.getBoundingClientRect();
+      return {
+        e1,
+        e2,
+        left: r.left,
+        top: r.top,
+        width: r.width,
+        height: r.height,
+        beforeUndos: window.__GAME_TEST__!.getSnapshot().undoCount,
+      };
+    },
+    { i1: dragE1, i2: dragE2 },
+  );
+  const p1 = projectWorldToScreen(dragCoords.e1.midX, 0.04, dragCoords.e1.midZ, dragCoords.width / dragCoords.height);
+  const p2 = projectWorldToScreen(dragCoords.e2.midX, 0.04, dragCoords.e2.midZ, dragCoords.width / dragCoords.height);
+  const x1 = dragCoords.left + p1.screenX * dragCoords.width;
+  const y1 = dragCoords.top + p1.screenY * dragCoords.height;
+  const x2 = dragCoords.left + p2.screenX * dragCoords.width;
+  const y2 = dragCoords.top + p2.screenY * dragCoords.height;
+  await page.mouse.move(x1, y1);
+  await page.evaluate(() => window.__GAME_TEST__!.stepTicks(2));
+  await page.mouse.down();
+  await page.mouse.move((x1 + x2) * 0.5, (y1 + y2) * 0.5, { steps: 2 });
+  await page.mouse.move(x2, y2, { steps: 2 });
+  await page.mouse.up();
+  await page.evaluate(() => window.__GAME_TEST__!.stepTicks(6));
+  const afterDrag = await page.evaluate(
+    ({ i1, i2 }) => ({
+      c1: window.__GAME_TEST__!.getEdges()[i1].count,
+      c2: window.__GAME_TEST__!.getEdges()[i2].count,
+      undos: window.__GAME_TEST__!.getSnapshot().undoCount,
+    }),
+    { i1: dragE1, i2: dragE2 },
+  );
+  expect(afterDrag.c1).toBe(1);
+  expect(afterDrag.c2).toBe(1);
+  expect(afterDrag.undos).toBe(dragCoords.beforeUndos + 1);
+
+  await page.click('#btn-hud-undo');
+  await page.evaluate(() => window.__GAME_TEST__!.stepTicks(6));
+  const afterDragUndo = await page.evaluate(
+    ({ i1, i2 }) => ({
+      c1: window.__GAME_TEST__!.getEdges()[i1].count,
+      c2: window.__GAME_TEST__!.getEdges()[i2].count,
+    }),
+    { i1: dragE1, i2: dragE2 },
+  );
+  expect(afterDragUndo.c1).toBe(0);
+  expect(afterDragUndo.c2).toBe(0);
+
+  // Real 260ms hold paints ManualCross (2), single tap clears back to Empty (0)
+  await page.mouse.move(x1, y1);
+  await page.mouse.down();
+  await page.waitForTimeout(320);
+  await page.mouse.up();
+  await page.evaluate(() => window.__GAME_TEST__!.stepTicks(4));
+  expect((await page.evaluate((i) => window.__GAME_TEST__!.getEdges()[i].count, dragE1))).toBe(2);
+  await touchEdgeAt(page, dragE1);
+  await page.evaluate(() => window.__GAME_TEST__!.stepTicks(4));
+  expect((await page.evaluate((i) => window.__GAME_TEST__!.getEdges()[i].count, dragE1))).toBe(0);
+
+  // Visual-only Hint (golden add + crimson wrong trail), no HUD banner text
+  await page.click('#btn-hud-hint');
+  await page.evaluate(() => window.__GAME_TEST__!.stepTicks(6));
+  const addHintSnap = await page.evaluate(() => window.__GAME_TEST__!.getSnapshot());
+  expect(addHintSnap.hintCount).toBe(1);
+  expect(addHintSnap.hintEdge).toBeGreaterThanOrEqual(0);
+  expect(addHintSnap.hintAction).toBe(1);
+  await expect(page.locator('#hud-alert')).toBeHidden();
+  const trHintPng = await page.screenshot({ path: testInfo.outputPath('trails-hint.png') });
+  expect(diffPngPct(trMobPng, trHintPng)).toBeGreaterThan(0.05);
+
+  await page.click('#btn-hud-reset');
+  await page.evaluate(() => window.__GAME_TEST__!.stepTicks(4));
+  expect((await page.evaluate(() => window.__GAME_TEST__!.getSnapshot())).hintCount).toBe(0);
+
+  // Wrong-trail crimson hint check
+  let wrongEdge = -1;
+  for (let i = 0; i < lv1Edges.length; i++) {
+    if (!lv1Edges[i].hasOverpass && !lv1Sol[i]) {
+      await page.evaluate((idx) => window.__GAME_TEST__!.cycleEdge(idx), i);
+      if ((await page.evaluate((idx) => window.__GAME_TEST__!.getEdges()[idx].count, i)) === 1) {
+        wrongEdge = i;
+        break;
+      }
+    }
+  }
+  expect(wrongEdge).toBeGreaterThanOrEqual(0);
+  await page.click('#btn-hud-hint');
+  await page.evaluate(() => window.__GAME_TEST__!.stepTicks(6));
+  const remHintSnap = await page.evaluate(() => window.__GAME_TEST__!.getSnapshot());
+  expect(remHintSnap.hintAction).toBe(2);
+  expect(remHintSnap.hintEdge).toBe(wrongEdge);
+  await expect(page.locator('#hud-alert')).toBeHidden();
+  await page.screenshot({ path: testInfo.outputPath('trails-hint-wrong.png') });
+
+  await page.click('#btn-hud-reset');
+  await page.evaluate(() => window.__GAME_TEST__!.stepTicks(4));
+
+  // Solve Level 1 cleanly with real touch taps -> completion modal -> Next Level unlocks Level 2
+  for (const ei of solEdgeIndices) {
+    await touchEdgeAt(page, ei);
+  }
+  await page.evaluate(() => window.__GAME_TEST__!.stepTicks(150));
+  expect((await page.evaluate(() => window.__GAME_TEST__!.getSnapshot())).phase).toBe('complete');
+  await expect(page.locator('#sheet-complete')).toBeVisible();
+  await expect(page.locator('#complete-badge')).toContainText('CLEAN SOLVE');
+  await page.screenshot({ path: testInfo.outputPath('trails-complete.png') });
+  await page.waitForTimeout(420);
+  await page.click('#btn-next-level');
+  await page.evaluate(() => window.__GAME_TEST__!.stepTicks(6));
+  expect((await page.evaluate(() => window.__GAME_TEST__!.getSnapshot())).levelIndex).toBe(1);
+
+  // Verify sawtooth progression across Tiers 1..4 & Daily
+  const lv18 = await page.evaluate(() => {
+    window.__GAME_TEST__!.startLevel(17);
+    return window.__GAME_TEST__!.stepTicks(6);
+  });
+  expect(lv18.gridCols).toBe(3);
+  expect(lv18.mechMask).toBe(0);
+
+  const lv35 = await page.evaluate(() => {
+    window.__GAME_TEST__!.startLevel(34);
+    return window.__GAME_TEST__!.stepTicks(6);
+  });
+  expect(lv35.gridCols).toBe(4);
+  const lv35Props = await page.evaluate(() => window.__GAME_TEST__!.getProps());
+  expect(lv35Props.some((p) => p.kind === 3)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('trails-tier2-beacons.png') });
+
+  const lv51 = await page.evaluate(() => {
+    window.__GAME_TEST__!.startLevel(50);
+    return window.__GAME_TEST__!.stepTicks(6);
+  });
+  expect(lv51.gridCols).toBe(5);
+
+  const lv76 = await page.evaluate(() => {
+    window.__GAME_TEST__!.startLevel(75);
+    return window.__GAME_TEST__!.stepTicks(6);
+  });
+  expect(lv76.gridCols).toBe(6);
+
+  const lv93 = await page.evaluate(() => {
+    window.__GAME_TEST__!.startLevel(92);
+    return window.__GAME_TEST__!.stepTicks(6);
+  });
+  expect(lv93.gridCols).toBe(6);
+  expect(lv93.mechMask).toBe(0);
+  await page.screenshot({ path: testInfo.outputPath('trails-tier4-classic.png') });
+
+  const dSnap = await page.evaluate(() => {
+    window.__GAME_TEST__!.startDaily(20261211);
+    return window.__GAME_TEST__!.stepTicks(6);
+  });
+  expect(dSnap.mode).toBe('daily');
+
+  const mobDiag = await page.evaluate(() => window.__GAME_TEST__!.getRendererDiagnostics());
+  expect(mobDiag?.validationErrors ?? []).toEqual([]);
+  expect(errors).toEqual([]);
+
+  // Desktop viewport (1280x800): Tier 4 6x6 framing, right-click ManualCross & keyboard shortcuts
+  const dCtx = await browser.newContext({
+    viewport: { width: 1280, height: 800 },
+    deviceScaleFactor: 1,
+    isMobile: false,
+    hasTouch: false,
+  });
+  const dPage = await dCtx.newPage();
+  const dErrors = attachRuntimeGuards(dPage);
+  await dPage.goto('/');
+  await dPage.waitForFunction(() => Boolean(window.__GAME_TEST__), null, { timeout: 25_000 });
+  await dPage.evaluate(async () => {
+    await window.__GAME_TEST__!.selectGame('trails');
+    window.__GAME_TEST__!.startLevel(75);
+    await window.__GAME_TEST__!.stepTicks(6);
+  });
+  const trDeskPng = await dPage.screenshot({ path: testInfo.outputPath('trails-desktop.png') });
+  expect(analyzePngPixels(trDeskPng).contrastP95P05).toBeGreaterThan(0.15);
+
+  const deskEdge = await dPage.evaluate(() => {
+    const ed = window.__GAME_TEST__!.getEdges().find((e) => !e.hasOverpass)!;
+    const r = document.getElementById('game-canvas')!.getBoundingClientRect();
+    return { index: ed.index, wx: ed.midX, wz: ed.midZ, left: r.left, top: r.top, width: r.width, height: r.height };
+  });
+  const dProj = projectWorldToScreen(deskEdge.wx, 0.04, deskEdge.wz, deskEdge.width / deskEdge.height);
+  const rx = deskEdge.left + dProj.screenX * deskEdge.width;
+  const ry = deskEdge.top + dProj.screenY * deskEdge.height;
+  await dPage.mouse.click(rx, ry, { button: 'right' });
+  expect((await dPage.evaluate((i) => window.__GAME_TEST__!.getEdges()[i].count, deskEdge.index))).toBe(2);
+  await dPage.mouse.click(rx, ry, { button: 'right' });
+  expect((await dPage.evaluate((i) => window.__GAME_TEST__!.getEdges()[i].count, deskEdge.index))).toBe(0);
 
   await dPage.keyboard.press('h');
   expect((await dPage.evaluate(() => window.__GAME_TEST__!.getSnapshot())).hintCount).toBe(1);

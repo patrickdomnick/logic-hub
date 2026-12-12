@@ -64,3 +64,25 @@ Simplified Hashiwokakero (*Bridges*) distilled from `conveyer-sushi`:
   - **Hold / Drag Marking**: Holding (`260ms`) or dragging across tiles paints/erases `×` markers only (never placing or removing Star Prisms), grouped as 1 Undo step; desktop supports hover highlights, right-click `×` toggle, and `Z`/`U`/`R`/`H`/`M`/`Esc`.
   - **Auto-Crossout** (default **On**, toggleable in Settings) subtly dots tiles ruled out by current Prisms/links without overwriting manual `×` marks.
   - Zero-guessing deductive solver (`DeduceSolve` + `CountSolutions == 1`) backs every board, **visual-only Hints** (gold star targets / ruby conflict halos), and `#sheet-rules` **Deduction Guidelines** (Line Saturation, Strip-of-4 Squeeze, `1×2` Pair Shadow, and `2×2` Block Cap).
+
+## 5. Game #3 — Trails (`trails`)
+Inspired by *Wanderwege* (Slitherlink) with a **sawtooth (zig-zag) difficulty curve** across `3×3 → 6×6` boards:
+- **Core Rules**:
+  1. Draw a single closed loop along grid borders without crossings or 3-way branches.
+  2. Every numbered cell (`1`, `2`, `3` — zero numeric `0` clues) must be touched by the loop on that exact number of sides.
+  3. **3 Spatial Mechanics**:
+     - **Blocked Squares**: Raised dark basalt monolith cells with `×` crowns sealing off all 4 surrounding borders (`0`-edge cutouts without `0` digits).
+     - **Blocked Borders**: Raised dark obsidian barrier beams sealing individual grid borders.
+     - **Corner Beacons** (debuting at Tier 2 `4×4`): Faceted glowing vertex lantern posts that the loop must pass through.
+- **Sawtooth 4-Tier Progression (`3×3 → 6×6`) & 101+ Endless / Daily**:
+  - **Tier 1 (Levels 1–25 · `3×3`)**: Lv 1–9 Guided (`Blocked Squares + Blocked Borders`) → Lv 10–17 Light Barriers (`Blocked Borders`) → Lv 18–25 **Pure `3×3` Classic**.
+  - **Tier 2 (Levels 26–50 · `4×4`)**: Lv 26–34 Guided (`Blocked Squares + Blocked Borders`) → Lv 35–42 `Blocked Borders + Corner Beacons` → Lv 43–50 **Pure `4×4` Classic**.
+  - **Tier 3 (Levels 51–75 · `5×5`)**: Lv 51–59 Guided (`Blocked Squares + Blocked Borders`) → Lv 60–67 `Blocked Borders + Corner Beacons` → Lv 68–75 **Pure `5×5` Classic**.
+  - **Tier 4 (Levels 76–100 · `6×6`)**: Lv 76–84 Guided (`Blocked Squares + Blocked Borders`) → Lv 85–92 `Blocked Borders + Corner Beacons` → Lv 93–100 **Pure `6×6` Classic**.
+  - **Levels 101+ & Daily**: Deterministic rotation across `5×5–6×6` Pure Classic and Barriers/Beacons.
+- **Controls, Guardrails & Visual-Only Solver Hints**:
+  - **1-Tap & Fluid Drag**: Single tap toggles `Empty ↔ Trail` (or clears `Manual × → Empty`); dragging along borders smoothly traces or erases a continuous trail in 1 Undo step; `260ms` long-press/drag or right-click toggles manual `×` marks.
+  - **Auto-Crossout** (default **On**, toggleable in Settings) subtly dots unblocked edges ruled out by satisfied clues or degree-2 corners without overwriting manual `×`.
+  - **Live Guardrails**: Hard-block physical barriers, 3-way vertex branches, and over-filled clues; soft-warn on split/premature closed loops or missed Corner Beacons.
+  - Zero-guessing deductive solver (`DeduceSolve` + `CountSolutions == 1`) backs all 100 curated boards and **visual-only Hints** (`hintKeys: {}`): golden glowing edge rail for forced trail additions or crimson highlight on wrong trails to remove, decaying smoothly back to 0-FPS idle.
+

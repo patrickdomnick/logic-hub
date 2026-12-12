@@ -332,7 +332,6 @@ export class WasmSimulation {
 
   getEdges(): EdgeTelemetry[] {
     const view = new Float32Array(this.exports.memory.buffer, this.edgesPtr, this.edgesFloats);
-    const nodes = this.getNodes();
     const maxEdges = Math.floor(this.edgesFloats / 8);
     const out: EdgeTelemetry[] = [];
     for (let i = 0; i < maxEdges; i++) {
@@ -340,7 +339,7 @@ export class WasmSimulation {
       const a = Math.round(view[off + 0]);
       const b = Math.round(view[off + 1]);
       if (a === 0 && b === 0) break;
-      if (a >= nodes.length || b >= nodes.length) break;
+      if (a < 0 || b < 0) break;
       out.push({
         index: i,
         a,

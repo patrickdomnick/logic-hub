@@ -84,6 +84,25 @@ if ([chHeader, chMaxRooms, chMaxCells].some((v) => v === null)) {
   checkWgslStructFloats(chambersWgsl, 'src/games/chambers/shader.wgsl', chSceneFloats, /:\s*array<CellItem,\s*(\d+)>/);
 }
 
+const trailsTypes = readText('sim/games/trails/types.go');
+const trailsIndex = readText('src/games/trails/index.ts');
+const trailsWgsl = readText('src/games/trails/shader.wgsl');
+const trHeader = extractConst(trailsTypes, 'SceneHeaderFloats');
+const trMaxGridDim = extractConst(trailsTypes, 'MaxGridDim');
+const trMaxCells = trMaxGridDim !== null ? trMaxGridDim * trMaxGridDim : null;
+const trMaxVerts = trMaxGridDim !== null ? (trMaxGridDim + 1) * (trMaxGridDim + 1) : null;
+const trMaxEdges = trMaxGridDim !== null ? 2 * trMaxGridDim * (trMaxGridDim + 1) : null;
+if ([trHeader, trMaxCells, trMaxVerts, trMaxEdges].some((v) => v === null)) {
+  errors.push('ABI check failed: missing Go scene layout constants in sim/games/trails/types.go.');
+} else {
+  const trSceneFloats = trHeader + 6 * 4 + trMaxCells * 4 + trMaxVerts * 4 + trMaxEdges * 8;
+  const trTsFloats = extractConst(trailsIndex, 'TRAILS_SCENE_FLOATS');
+  if (trTsFloats !== trSceneFloats) {
+    errors.push(`ABI mismatch: sim/games/trails/types.go packs ${trSceneFloats} floats, src/games/trails/index.ts declares ${trTsFloats}.`);
+  }
+  checkWgslStructFloats(trailsWgsl, 'src/games/trails/shader.wgsl', trSceneFloats, /:\s*array<EdgeItem,\s*(\d+)>/);
+}
+
 // 2. WGSL Reserved Keywords & Color-Space Pitfall Guard (common.wgsl + every game shader.wgsl)
 const reservedKeywords = [
   'meta', 'ref', 'self', 'target', 'type', 'using', 'virtual', 'yield',
@@ -150,7 +169,7 @@ for (const asset of ['./manifest.webmanifest', './icon.svg', './apple-touch-icon
   }
 }
 const swJs = readText('public/sw.js');
-for (const wasmAsset of ['./games/bridges.wasm', './games/chambers.wasm']) {
+for (const wasmAsset of ['./games/bridges.wasm', './games/chambers.wasm', './games/trails.wasm']) {
   if (!swJs.includes(`'${wasmAsset}'`) && !swJs.includes(`"${wasmAsset}"`)) {
     errors.push(`Portability check failed: public/sw.js must precache "${wasmAsset}".`);
   }
@@ -181,6 +200,7 @@ if (!enMatch) {
 const seedChecks = [
   { game: 'bridges', typesSrc: bridgesTypes, seedsPath: 'sim/games/bridges/seeds.go', pattern: /\{Cols:\s*\d+/g },
   { game: 'chambers', typesSrc: chambersTypes, seedsPath: 'sim/games/chambers/seeds.go', pattern: /\{GridN:\s*\d+/g },
+  { game: 'trails', typesSrc: trailsTypes, seedsPath: 'sim/games/trails/seeds.go', pattern: /\{GridN:\s*\d+/g },
 ];
 for (const sc of seedChecks) {
   const curatedCount = extractConst(sc.typesSrc, 'CuratedCount');

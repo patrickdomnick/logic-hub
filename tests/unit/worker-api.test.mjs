@@ -74,7 +74,7 @@ test('Worker health, LH sync codes, multi-game completions, hint-free Progress &
   assert.equal(health.res.status, 200);
   assert.equal(health.res.headers.get('X-Request-Id'), 'trace-abc-0001');
   assert.equal(health.data.ok, true);
-  assert.equal(health.data.gamesCount, 2);
+  assert.equal(health.data.gamesCount, 3);
 
   const time = await callWorker(d1, '/api/time');
   assert.equal(time.res.status, 200);
@@ -236,6 +236,20 @@ test('Worker health, LH sync codes, multi-game completions, hint-free Progress &
   assert.equal(lbChProg.data.entries[0].userId, regA.data.userId);
   assert.equal(lbChProg.data.entries[0].count, 1);
   assert.equal((await callWorker(d1, '/api/leaderboard?game=chambers&kind=daily')).data.entries.length, 0);
+
+  // Trails completions & isolated leaderboards
+  db.prepare('UPDATE users SET last_submit_ms = 0 WHERE user_id = ?').run(regA.data.userId);
+  const trSub = await callWorker(d1, '/api/completions', {
+    method: 'POST',
+    token: regA.data.token,
+    body: { gameId: 'trails', boardKey: 'level:0', noHints: true, completedAt: 4200 },
+  });
+  assert.equal(trSub.res.status, 200);
+  const lbTrProg = await callWorker(d1, '/api/leaderboard?game=trails&kind=progress');
+  assert.equal(lbTrProg.data.entries.length, 1);
+  assert.equal(lbTrProg.data.entries[0].userId, regA.data.userId);
+  assert.equal(lbTrProg.data.entries[0].count, 1);
+  assert.equal((await callWorker(d1, '/api/leaderboard?game=trails&kind=daily')).data.entries.length, 0);
 
   // Feedback, crash telemetry, 403 CORS & 426 Upgrade Required
   const fb = await callWorker(d1, '/api/feedback', {

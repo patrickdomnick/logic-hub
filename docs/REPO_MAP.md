@@ -57,3 +57,13 @@ One line per area: what owns what. For large files, `grep -n` for the symbol you
 - `sim/games/chambers/generator.go` — Bimodal chamber partitioning, counterexample-guided wall carving, load-bearing Pillars & Linked Pads synthesis (`GeneratePuzzleOnce`, `MechanicsAreLoadBearing`, `GeneratePuzzle`).
 - `sim/games/chambers/engine.go`, `sim/games/chambers/interactions.go`, `sim/games/chambers/render_sync.go`, `sim/games/chambers/seeds.go` — Simulation engine, tap/drag/right-click/undo/auto-crossout interactions, flat `float32` GPU/telemetry sync, and curated seeds `CuratedSpecs`.
 - `src/games/chambers/index.ts`, `src/games/chambers/shader.wgsl` — Client plugin definition and `O(1)` 3×3-LUT WebGPU WGSL raytracer (`SceneData` 944 floats).
+
+### Trails Plugin (`sim/games/trails/`, `src/games/trails/`, `sim/cmd/curate-trails/`)
+
+- `sim/games/trails/types.go` — Scene buffer layout (`1068` floats), cell/vertex/edge kinds, player edge states, spoiler-free flags, mechanics bitmask, and alert/hint enums.
+- `sim/games/trails/graph.go` — Grid cell/vertex/edge indexing and zero-alloc `analyzeLoops` cycle/parity topology analyzer.
+- `sim/games/trails/solver.go` — Zero-alloc human-logic deductive solver (`DeduceSolve`, `CountSolutions`, `ComputeNextHint`) with Tier 1–3 propagation, corner parity, and subloop avoidance.
+- `sim/games/trails/generator.go` — Simply-connected loop generator, load-bearing Blocked Squares/Borders & Corner Beacons placement, and clue carving (`GeneratePuzzleOnce`, `MechanicsAreLoadBearing`, `GeneratePuzzle`).
+- `sim/games/trails/specs.go`, `sim/games/trails/seeds.go`, `sim/cmd/curate-trails/main.go` — 100 curated sawtooth seeds (`3×3 → 6×6`), 101+ endless rotation, and UTC `YYYYMMDD` daily specs.
+- `sim/games/trails/engine.go`, `sim/games/trails/interactions.go`, `sim/games/trails/render_sync.go`, `sim/games/trails/cmd/wasm/main.go`, `sim/games/trails/trails_test.go` — Simulation engine, 1-tap/drag-trace/hold-`×`/right-click/undo/auto-crossout interactions, flat `float32` sync, WASM exports, and Go unit tests.
+- `src/games/trails/index.ts`, `src/games/trails/shader.wgsl` — Client plugin definition and `O(1)` neighborhood WebGPU WGSL raytracer (`SceneData` 1068 floats).

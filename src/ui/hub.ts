@@ -47,6 +47,19 @@ function buildGamePreviewSvg(gameId: string): string {
     </svg>`;
   }
 
+  if (gameId === 'trails') {
+    return `<svg viewBox="0 0 168 96" class="hub-preview-svg" aria-hidden="true">
+      <rect x="3" y="3" width="162" height="90" rx="10" fill="#131926" stroke="#c89d54" stroke-opacity="0.48" stroke-width="1.5"/>
+      <rect x="9" y="9" width="150" height="78" rx="7" fill="#1a2233" stroke="#2c3852" stroke-width="1"/>
+      <rect x="86" y="41" width="30" height="26" fill="#0d121c"/>
+      <polyline points="56,24 116,24 116,41 86,41 86,67 56,67 56,24" fill="none" stroke="#4fd1c5" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="71" y="50" text-anchor="middle" font-size="13" font-weight="800" fill="#f3efe6">3</text>
+      <text x="101" y="37" text-anchor="middle" font-size="13" font-weight="800" fill="#f3efe6">2</text>
+      <text x="130" y="60" text-anchor="middle" font-size="13" font-weight="800" fill="#64748b">×</text>
+      <circle cx="56" cy="24" r="4" fill="#f6c15c"/>
+    </svg>`;
+  }
+
   return `<svg viewBox="0 0 168 96" class="hub-preview-svg" aria-hidden="true">
     <rect x="3" y="3" width="162" height="90" rx="10" fill="#151b28" stroke="#c89d54" stroke-opacity="0.48" stroke-width="1.5"/>
     <circle cx="46" cy="11" r="2.2" fill="#4fd1c5"/>

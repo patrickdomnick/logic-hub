@@ -24,6 +24,8 @@ export function attachGameInputHandlers(deps: InputHandlersDeps): void {
   let dragPointerId: number | null = null;
   let draggingNode = false;
   let holdTimer: number | null = null;
+  let downClientX = 0;
+  let downClientY = 0;
 
   const clearHoldTimer = (): void => {
     if (holdTimer !== null) {
@@ -48,6 +50,8 @@ export function attachGameInputHandlers(deps: InputHandlersDeps): void {
 
     clearHoldTimer();
     dragPointerId = e.pointerId;
+    downClientX = e.clientX;
+    downClientY = e.clientY;
     try {
       boardStage.setPointerCapture(e.pointerId);
     } catch {
@@ -57,7 +61,8 @@ export function attachGameInputHandlers(deps: InputHandlersDeps): void {
     const nodeIdx = deps.getSim().beginDrag(hit.wx, hit.wz);
     draggingNode = nodeIdx >= 0;
     if (draggingNode) {
-      if (deps.getActiveGameId() === 'chambers') {
+      const isHoldGame = deps.getActiveGameId() === 'chambers' || deps.getActiveGameId() === 'trails';
+      if (isHoldGame) {
         const pid = e.pointerId;
         holdTimer = window.setTimeout(() => {
           holdTimer = null;
@@ -67,8 +72,9 @@ export function attachGameInputHandlers(deps: InputHandlersDeps): void {
             deps.markDirty();
           }
         }, 260);
+      } else {
+        deps.markDirty();
       }
-      deps.markDirty();
     }
   });
 
@@ -79,12 +85,18 @@ export function attachGameInputHandlers(deps: InputHandlersDeps): void {
     const sim = deps.getSim();
 
     if (dragPointerId === e.pointerId && draggingNode) {
+      if (holdTimer !== null && Math.hypot(e.clientX - downClientX, e.clientY - downClientY) >= 10) {
+        clearHoldTimer();
+      }
+      const isHoldGame = deps.getActiveGameId() === 'chambers' || deps.getActiveGameId() === 'trails';
       if (sim.updateDrag(hit.wx, hit.wz) >= 0) {
         clearHoldTimer();
         const snap = deps.runSimStep(0);
         deps.persistActiveRun(snap);
+        deps.markDirty();
+      } else if (!isHoldGame) {
+        deps.markDirty();
       }
-      deps.markDirty();
       return;
     }
 
