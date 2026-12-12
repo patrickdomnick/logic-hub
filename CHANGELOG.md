@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/patrickdomnick/logic-hub/compare/v0.4.0...v0.5.0) (2026-12-12)
+
+
+### Features
+
+* add Chambers room-completion highlights, architectural borders and backdrop, and lively first-load Hub with name selection ([c7ddf2b](https://github.com/patrickdomnick/logic-hub/commit/c7ddf2b36ac498b8178f1343136a0eae9951b983))
+
 ## [0.4.0](https://github.com/patrickdomnick/logic-hub/compare/v0.3.0...v0.4.0) (2026-12-11)
 
 
