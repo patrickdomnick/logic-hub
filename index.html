@@ -66,17 +66,19 @@
 
       <!-- Logic Hub Library Overlay -->
       <section id="sheet-menu" class="sheet-backdrop" hidden>
-        <div class="sheet-card">
+        <div class="sheet-card hub-card">
           <div class="sheet-header">
             <div>
-              <p class="eyebrow" data-i18n="app.eyebrow">CHILL RAYTRACED PUZZLES</p>
+              <p class="eyebrow" data-i18n="menu.kicker">Architectural Logic Collection</p>
               <h1 data-i18n="app.title">Logic Hub</h1>
             </div>
             <button id="btn-close-menu" type="button" class="pill-btn" data-i18n="common.resume">Resume</button>
           </div>
           <p class="sheet-muted" data-i18n="app.subtitle">Calm, zero-pressure deduction. Same seeded sequence for every player.</p>
+          <div id="hub-hero-pillars" class="hub-hero-pillars"></div>
+          <section id="hub-profile-panel" class="hub-profile-panel"></section>
 
-          <div id="hub-games-list" class="menu-stack"></div>
+          <div id="hub-games-list" class="menu-stack hub-games-grid"></div>
 
           <div id="menu-install-card" class="install-card" hidden>
             <p id="menu-install-hint" class="sheet-muted"></p>
@@ -112,6 +114,10 @@
             <button id="btn-close-rules" type="button" class="pill-btn" data-i18n="common.close">Close</button>
           </div>
           <ul id="rules-list" class="rules-list"></ul>
+          <div id="rules-tips-box" class="rules-tips-box" hidden>
+            <h3 class="rules-tips-heading" data-i18n="rules.tipsTitle">Deduction Guidelines</h3>
+            <ul id="rules-tips-list" class="rules-list rules-tips-list"></ul>
+          </div>
         </div>
       </section>
 

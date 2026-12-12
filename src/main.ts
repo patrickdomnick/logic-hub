@@ -321,7 +321,22 @@ async function boot(): Promise<void> {
     sound.resetSyncBaseline(sim.getSnapshot().audio);
   };
 
+  const commitHubOnboarding = (): void => {
+    const hubInput = document.getElementById('input-hub-name') as HTMLInputElement | null;
+    let typed = '';
+    if (hubInput && document.contains(hubInput)) {
+      typed = hubInput.value.trim().slice(0, 24);
+      if (typed) store.auth.displayName = typed;
+    }
+    store.auth.onboarded = true;
+    saveStore(store);
+    if (typed) {
+      void backend.updateProfile(store, typed, store.auth.avatarColor);
+    }
+  };
+
   const startGameLevel = async (gameId = activePlugin.id, idx?: number): Promise<void> => {
+    commitHubOnboarding();
     await activateGame(gameId);
     const prog = getGameProgress(store, activePlugin.id);
     const clampedIdx = Math.max(0, Math.min(prog.highestUnlocked, idx ?? prog.highestUnlocked));
@@ -337,6 +352,7 @@ async function boot(): Promise<void> {
   };
 
   const startGameDaily = async (gameId = activePlugin.id, dateKeyNum?: number): Promise<void> => {
+    commitHubOnboarding();
     await activateGame(gameId);
     resetRunFlags();
     sim.loadDaily(dateKeyNum ?? dateKeyToNumber(currentDateKey));
@@ -486,6 +502,7 @@ async function boot(): Promise<void> {
       }
     },
     startLevel(idx?: number): void {
+      commitHubOnboarding();
       const prog = getGameProgress(store, activePlugin.id);
       const target = idx !== undefined ? Math.max(0, Math.floor(idx)) : prog.highestUnlocked;
       resetRunFlags();
@@ -499,6 +516,7 @@ async function boot(): Promise<void> {
       sheets.setSheet('none');
     },
     startCampaign(idx?: number): void {
+      commitHubOnboarding();
       const prog = getGameProgress(store, activePlugin.id);
       const target = idx !== undefined ? Math.max(0, Math.floor(idx)) : prog.highestUnlocked;
       resetRunFlags();
@@ -512,6 +530,7 @@ async function boot(): Promise<void> {
       sheets.setSheet('none');
     },
     startDaily(dateKeyNum?: number): void {
+      commitHubOnboarding();
       resetRunFlags();
       sim.loadDaily(dateKeyNum ?? dateKeyToNumber(currentDateKey));
       applySolarAndTheme();
@@ -637,7 +656,12 @@ async function boot(): Promise<void> {
   sound.resetSyncBaseline(bootSnap.audio);
   syncSatisfiedBaseline();
   renderHud(bootSnap);
-  sheets.setSheet('none');
+  if (!store.auth.onboarded) {
+    sheets.renderMenuSheet();
+    sheets.setSheet('menu');
+  } else {
+    sheets.setSheet('none');
+  }
   renderFrame();
 
   if (config.leaderboard.mode === 'cloudflare' && config.leaderboard.apiBaseUrl) {

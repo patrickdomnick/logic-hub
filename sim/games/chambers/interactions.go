@@ -63,6 +63,9 @@ func (e *Engine) Undo() bool {
 		e.RowFlash[i] = 0
 		e.ColFlash[i] = 0
 	}
+	for rm := 0; rm < MaxRooms; rm++ {
+		e.RoomFlash[rm] = 0
+	}
 	e.UndoEvents++
 	e.recomputeBoard(false)
 	e.Settled = false
@@ -177,8 +180,11 @@ func (e *Engine) recomputeBoard(emitEvents bool) {
 		if e.Rooms[rm].Placed == e.Rooms[rm].Quota {
 			e.SatisfiedRooms++
 			if emitEvents && !prevRoomFull[rm] {
+				e.RoomFlash[rm] = 0.75
 				newlySatisfied = true
 			}
+		} else {
+			e.RoomFlash[rm] = 0
 		}
 	}
 	if emitEvents {
@@ -535,6 +541,9 @@ func (e *Engine) FinishRestore(hintCount int) {
 	for i := 0; i < MaxGridDim; i++ {
 		e.RowFlash[i] = 0
 		e.ColFlash[i] = 0
+	}
+	for rm := 0; rm < MaxRooms; rm++ {
+		e.RoomFlash[rm] = 0
 	}
 	e.recomputeBoard(false)
 	e.Settled = !e.isAnimating()

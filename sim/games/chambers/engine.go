@@ -36,6 +36,7 @@ type Engine struct {
 	ColPlaced [MaxGridDim]int
 	RowFlash  [MaxGridDim]float32
 	ColFlash  [MaxGridDim]float32
+	RoomFlash [MaxRooms]float32
 
 	Prob     BoardProblem
 	Solution [MaxCells]bool
@@ -169,6 +170,9 @@ func (e *Engine) applyGenerated(gen *BoardGen) {
 	for i := 0; i < MaxGridDim; i++ {
 		e.RowFlash[i] = 0
 		e.ColFlash[i] = 0
+	}
+	for rm := 0; rm < MaxRooms; rm++ {
+		e.RoomFlash[rm] = 0
 	}
 
 	// Compute orthogonal room adjacency and assign a zero-collision 6-coloring (5-degenerate planar guarantee)
@@ -336,6 +340,9 @@ func (e *Engine) RestartLevel() {
 		e.RowFlash[i] = 0
 		e.ColFlash[i] = 0
 	}
+	for rm := 0; rm < MaxRooms; rm++ {
+		e.RoomFlash[rm] = 0
+	}
 	e.Phase = core.PhasePlaying
 	e.VictoryT = 0
 	e.UndoCount = 0
@@ -394,6 +401,11 @@ func (e *Engine) isAnimating() bool {
 			return true
 		}
 	}
+	for rm := 0; rm < e.RoomCount; rm++ {
+		if e.RoomFlash[rm] > 0 {
+			return true
+		}
+	}
 	total := e.GridN * e.GridN
 	for i := 0; i < total; i++ {
 		c := e.Cells[i]
@@ -444,6 +456,14 @@ func (e *Engine) Step(dt float32) {
 			e.ColFlash[i] -= dt
 			if e.ColFlash[i] < 0 {
 				e.ColFlash[i] = 0
+			}
+		}
+	}
+	for rm := 0; rm < e.RoomCount; rm++ {
+		if e.RoomFlash[rm] > 0 {
+			e.RoomFlash[rm] -= dt
+			if e.RoomFlash[rm] < 0 {
+				e.RoomFlash[rm] = 0
 			}
 		}
 	}

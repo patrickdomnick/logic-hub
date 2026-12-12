@@ -30,6 +30,11 @@ Search this file with `grep -n` rather than loading it whole. Add a dated delta 
 - **Distinct Room Colors & Piece Silhouettes**: Added zero-alloc 5-degenerate planar 6-coloring (`applyGenerated`) with theme-aware linear colors + dark obsidian-slate interior walls (`src/games/chambers/shader.wgsl`) and dark-slate `1`/`3` corner medallions; differentiated starting bolted 4-rivet bronze-steel Diamond Lock anchors (`CellGiven`) from player-placed 8-ray crystalline Star Prisms.
 - **2nd-Prism Row/Column Sweep**: Packed `0.65s` `RowFlash`/`ColFlash` timers into fractional offsets of `SceneLinesOffset` (keeping `SceneFloats = 944` unchanged) to sweep-highlight rows and columns upon placing a 2nd Prism while leaving room highlights and permanent 2-pip border lights intact.
 
+## 6. Chambers Room Highlights, Architectural Borders & Backdrop, First-Load Hub Onboarding (`2026-12-12`)
+- **Chambers Completed-Room Highlight**: Added `RoomFlash [MaxRooms]float32` (`0.75s` celebratory flash packed into `SceneRoomsOffset + rm*4 + 1`, zero `SceneFloats` increase and zero heap allocations in `Step`) plus a refined satisfied-room inner-wall rim sheen (`flags & 2`), settling cleanly to 0-FPS idle.
+- **Shared Architectural Frame & Studio Backdrop (`src/renderer/common.wgsl`)**: Introduced `evalOuterBorderShade` (mitered rails, inner brass fillet & recessed shadow channel, outer chamfered pinstripe, 45° corner clasps + domed brass rivets, plus recessed 2-pip sockets in Chambers) and `evalStudioBackdrop` (atelier drafting grid, concentric compass halo, grounded board drop shadow) shared across Bridges and Chambers.
+- **First-Load Hub Onboarding & Deduction Guidelines (`src/ui/hub.ts`, `src/store.ts`, `src/ui/sheets.ts`)**: Added `AuthState.onboarded` (inferring `true` cleanly for migrating returning players); fresh loads spawn onto the interactive Hub with inline Solver Name + 6-color Avatar Swatch + Shuffle Name selector, promise pills, custom inline SVG mini-board previews, `Goal`/`Controls`/`Progression` specs, mechanic chips, progress meters, and per-game **Deduction Guidelines** in `#sheet-rules`.
+
 | Version | Summary | Verification |
 | :--- | :--- | :--- |
 | `0.1.0` | Initial standalone template release | `pnpm verify` |
@@ -37,3 +42,4 @@ Search this file with `grep -n` rather than loading it whole. Add a dated delta 
 | `0.2.0` | Bridges raytracer seam fix + shadows/props + audio/haptics UX polish + deploy readiness | `pnpm verify` |
 | `0.3.0` | Game #2 Chambers (Pillars, Special 1/3 Rooms, Linked Pads), 100 curated seeds, Auto-Crossout & deductive hints | `pnpm verify` + `pnpm playtest:ai` |
 | `0.4.0` | Chambers guided Pillars onboarding, 6-color obsidian rooms, bolted starters vs crystalline Prisms, 1-tap + hold/drag `×`, row/col sweeps & visual-only hints | `pnpm verify` + `pnpm playtest:ai` |
+| `0.5.0` | Chambers room-completion highlight sweep, shared architectural mitered frame & studio backdrop, lively first-load Hub onboarding & Deduction Guidelines | `pnpm verify` + AI playtest (Bridges & Chambers) |

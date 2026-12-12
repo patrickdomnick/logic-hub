@@ -183,3 +183,127 @@ fn computeSolarKeyColor(warmth : f32, twilight : f32, intensity : f32) -> vec3<f
   let litKey = mix(dayKey, warmKey, warmth * 0.65);
   return mix(litKey, moonKey, twilight) * (0.72 + 1.05 * intensity);
 }
+
+fn evalStudioBackdrop(
+  lp : vec2<f32>,
+  ndc : vec2<f32>,
+  halfW : f32,
+  halfH : f32,
+  cSkyTop : vec3<f32>,
+  cFrame : vec3<f32>,
+  cGold : vec3<f32>,
+  cAccent : vec3<f32>,
+  warmth : f32,
+  twilight : f32,
+) -> vec3<f32> {
+  let skyBg = evalSolarSky(ndc, cSkyTop, cFrame, warmth, twilight);
+  let ap = abs(lp);
+  let rSq = dot(lp, lp);
+  let rBoard = sqrt(rSq);
+  let radial = 1.0 / (1.0 + 0.11 * rSq);
+  let dOuter = sdBox2(lp, vec2<f32>(halfW + 0.23, halfH + 0.23));
+  let dropShad = mix(0.42, 1.0, smoothstep(0.0, 0.38, max(dOuter, 0.0)));
+
+  var col = mix(skyBg * 0.62, mix(cFrame * 0.76, toLinear(vec3<f32>(0.09, 0.11, 0.15)), 0.26), radial * 0.72);
+
+  let gridStep : f32 = 0.62;
+  let gp = abs(fract(lp / gridStep - 0.5) - 0.5) * gridStep;
+  let gridLine = 1.0 - smoothstep(0.0, 0.012, min(gp.x, gp.y));
+  let gridMask = radial * smoothstep(0.10, 0.56, max(dOuter, 0.0));
+
+  let ringR1 = max(halfW, halfH) + 0.62;
+  let ringR2 = ringR1 + 0.56;
+  let compass1 = 1.0 - smoothstep(0.0, 0.014, abs(rBoard - ringR1));
+  let compass2 = 1.0 - smoothstep(0.0, 0.012, abs(rBoard - ringR2));
+  let diagLine = (1.0 - smoothstep(0.0, 0.012, abs(ap.x - ap.y)))
+    * smoothstep(ringR1 - 0.12, ringR1 + 0.05, rBoard)
+    * (1.0 - smoothstep(ringR2 + 0.06, ringR2 + 0.26, rBoard));
+  let ringMask = smoothstep(0.12, 0.54, max(dOuter, 0.0)) / (1.0 + 0.42 * max(rBoard - ringR1, 0.0));
+
+  let inkTint = mix(cGold * 0.88, cAccent * 0.74, 0.34);
+  col = mix(col, mix(cFrame * 1.18, inkTint, 0.34), gridLine * 0.11 * gridMask);
+  col = mix(col, inkTint, (compass1 * 0.18 + compass2 * 0.11 + diagLine * 0.13) * ringMask);
+  return col * dropShad;
+}
+
+struct BorderShade {
+  albedo : vec3<f32>,
+  rough : f32,
+  metal : f32,
+  emissive : vec3<f32>,
+};
+
+fn evalOuterBorderShade(
+  localXZ : vec2<f32>,
+  isSide : bool,
+  innerExtent : vec2<f32>,
+  outerExtent : vec2<f32>,
+  cFrame : vec3<f32>,
+  cPlate : vec3<f32>,
+  cGold : vec3<f32>,
+  cAccent : vec3<f32>,
+) -> BorderShade {
+  let ap = abs(localXZ);
+  let dOutBox = sdBox2(localXZ, outerExtent);
+  let dInBox = sdBox2(localXZ, innerExtent);
+  let outDist = max(-dOutBox, 0.0);
+  let grainCoord = select(vec2<f32>(localXZ.x * 5.0, localXZ.y * 22.0), vec2<f32>(localXZ.x * 22.0, localXZ.y * 5.0), ap.x > ap.y);
+  let baseGrain = cFrame * (0.90 + 0.18 * valueNoise(grainCoord));
+
+  var col = select(baseGrain, mix(baseGrain * 0.86, cPlate * 0.80, 0.34), isSide);
+  var rough : f32 = select(0.31, 0.28, isSide);
+  var metal : f32 = select(0.16, 0.22, isSide);
+  var emit = vec3<f32>(0.0);
+
+  let trimCol = mix(cGold, cAccent, 0.16);
+  let bronzeCol = mix(cPlate * 0.72, cGold, 0.44);
+  let railW = min(outerExtent.x - innerExtent.x, outerExtent.y - innerExtent.y);
+
+  if (!isSide) {
+    // Inner brass fillet & fine shadow groove bordering the playing deck
+    let innerFillet = 1.0 - smoothstep(0.010, 0.025, max(dInBox, 0.0));
+    let innerGroove = 1.0 - smoothstep(0.006, 0.014, abs(dInBox - 0.030));
+    col = mix(col, col * 0.56, innerGroove * 0.52);
+    col = mix(col, trimCol * 1.08, innerFillet * 0.78);
+    metal = mix(metal, 0.78, innerFillet * 0.78);
+    rough = mix(rough, 0.20, innerFillet * 0.78);
+
+    // Outer chamfer bevel & subtle recessed bevel groove
+    let outerBevel = 1.0 - smoothstep(0.0, 0.020, outDist);
+    let outerGroove = 1.0 - smoothstep(0.008, 0.020, abs(outDist - 0.032));
+    col = mix(col, col * 0.65, outerBevel * 0.48);
+    col = mix(col, col * 0.66, outerGroove * 0.48);
+
+    // 45-degree corner miter joint, architectural bronze corner clasp & domed brass rivet
+    let cx = ap.x - innerExtent.x;
+    let cz = ap.y - innerExtent.y;
+    if (cx > -0.008 && cz > -0.008) {
+      let miterSeam = 1.0 - smoothstep(0.002, 0.009, abs(cx - cz));
+      col = mix(col, col * 0.48, miterSeam * 0.75);
+
+      let cornerMid = innerExtent + vec2<f32>(railW * 0.50, railW * 0.50);
+      let dCorner = sdBox2(ap - cornerMid, vec2<f32>(railW * 0.34, railW * 0.34));
+      let claspMask = 1.0 - smoothstep(-0.005, 0.005, dCorner);
+      let claspRim = (1.0 - smoothstep(0.0, 0.009, abs(dCorner))) * 0.85;
+      col = mix(col, bronzeCol, claspMask * 0.82);
+      col = mix(col, trimCol * 1.10, claspRim * 0.55);
+      metal = mix(metal, 0.72, claspMask * 0.75);
+      rough = mix(rough, 0.24, claspMask * 0.75);
+
+      let rivetDist = length(ap - cornerMid);
+      let rivetMask = 1.0 - smoothstep(0.018, 0.028, rivetDist);
+      let rivetRim = 1.0 - smoothstep(0.002, 0.009, abs(rivetDist - 0.027));
+      col = mix(col, col * 0.45, rivetRim * 0.65);
+      col = mix(col, cGold * 1.12, rivetMask);
+      metal = mix(metal, 0.88, rivetMask);
+      rough = mix(rough, 0.16, rivetMask);
+      emit += trimCol * 0.05 * innerFillet;
+    }
+  } else {
+    let bevelAccent = smoothstep(0.035, 0.068, ap.x + ap.y) * 0.08;
+    col = mix(col, trimCol * 0.75, bevelAccent);
+  }
+
+  return BorderShade(col, rough, metal, emit);
+}
+

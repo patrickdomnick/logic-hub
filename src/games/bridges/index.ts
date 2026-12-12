@@ -9,12 +9,29 @@ export const BRIDGES_PLUGIN: GamePlugin = {
   id: 'bridges',
   nameKey: 'game.bridges.name',
   taglineKey: 'game.bridges.tagline',
+  genreKey: 'game.bridges.genre',
+  summaryPointsKeys: [
+    'game.bridges.summaryGoal',
+    'game.bridges.summaryControls',
+    'game.bridges.summaryProgression',
+  ],
+  mechanicChipKeys: [
+    'game.bridges.chip1',
+    'game.bridges.chip2',
+    'game.bridges.chip3',
+    'game.bridges.chip4',
+  ],
   rulesKeys: [
     'game.bridges.rule1',
     'game.bridges.rule2',
     'game.bridges.rule3',
     'game.bridges.rule4',
     'game.bridges.rule5',
+  ],
+  tipsKeys: [
+    'game.bridges.tip1',
+    'game.bridges.tip2',
+    'game.bridges.tip3',
   ],
   alertKeys: {
     1: 'alert.crossing',

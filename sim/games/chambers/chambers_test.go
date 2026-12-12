@@ -283,12 +283,32 @@ func TestInteractionsAlertsAutoCrossDragLinkedHintUndoRestore(t *testing.T) {
 		t.Fatalf("expected RowFlash/ColFlash to settle to 0 after ~1s, got (%v, %v)", e.RowFlash[1], e.ColFlash[2])
 	}
 
-	// 7. AlertRoomFull (room 5 has (5,0) and (6,6) quota 1: place at (5,0), then tap (6,6))
+	// 7. RoomFlash on room completion & AlertRoomFull (room 5 has (5,0) and (6,6) quota 1: place at (5,0), then tap (6,6))
 	e.TapNode(5*8 + 0)
+	if e.RoomFlash[5] <= 0 {
+		t.Fatalf("expected RoomFlash[5] > 0 when room 5 quota is met, got %v", e.RoomFlash[5])
+	}
 	e.TapNode(6*8 + 6)
 	if e.AlertKind != AlertRoomFull {
 		t.Fatalf("expected AlertRoomFull, got %d", e.AlertKind)
 	}
+	for s := 0; s < 60; s++ {
+		e.Step(1.0 / 60.0)
+	}
+	if e.RoomFlash[5] != 0 {
+		t.Fatalf("expected RoomFlash[5] to settle to 0 after ~1s, got %v", e.RoomFlash[5])
+	}
+	// Re-trigger and verify removing the Prism clears RoomFlash immediately
+	e.TapNode(5*8 + 0) // remove
+	e.TapNode(5*8 + 0) // place again -> triggers RoomFlash[5]
+	if e.RoomFlash[5] <= 0 {
+		t.Fatalf("expected RoomFlash[5] > 0 on re-completion, got %v", e.RoomFlash[5])
+	}
+	e.TapNode(5*8 + 0) // remove -> clears RoomFlash[5]
+	if e.RoomFlash[5] != 0 {
+		t.Fatalf("expected RoomFlash[5] == 0 after removing Prism, got %v", e.RoomFlash[5])
+	}
+	e.TapNode(5*8 + 0) // restore placed at (5,0) for remaining tests
 
 	// 8. Linked Pad atomicity & AlertLinkedBlocked
 	lp0 := e.Cells[7*8+1]

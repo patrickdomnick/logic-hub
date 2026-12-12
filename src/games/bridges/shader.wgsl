@@ -167,7 +167,7 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
     let p = ro + rd * tPlane;
     let lp = vec2<f32>(p.x, p.z - boardOffZ);
     let dBoard = sdBox2(lp, vec2<f32>(halfW + 0.06, halfH + 0.06));
-    let dFrame = sdBox2(lp, vec2<f32>(halfW + 0.20, halfH + 0.20));
+    let dFrame = sdBox2(lp, vec2<f32>(halfW + 0.25, halfH + 0.25));
 
     if (dBoard <= 0.0) {
       let localX = (lp.x + halfW) / cellSize;
@@ -190,16 +190,13 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
         hitEmissive += mix(cAccent, cGold, 0.45) * ring * (1.0 - victoryT) * 0.52;
       }
     } else if (dFrame <= 0.0) {
-      hitAlbedo = cFrame * (1.05 + 0.16 * valueNoise(lp * 14.0));
-      hitRough = 0.32;
-      hitMetal = 0.14;
+      hitAlbedo = cFrame * (0.58 + 0.10 * valueNoise(lp * 14.0));
+      hitRough = 0.34;
+      hitMetal = 0.22;
       hitKind = 1;
     } else {
-      let skyBg = evalSolarSky(ndc, cSkyTop, cFrame, warmth, twilight);
-      let radialFalloff = exp(-length(lp) * 0.22);
-      let tableTone = mix(skyBg * 0.75, cFrame * 0.92, radialFalloff * 0.65);
-      hitAlbedo = tableTone;
-      hitRough = 0.65;
+      hitAlbedo = evalStudioBackdrop(lp, ndc, halfW, halfH, cSkyTop, cFrame, cGold, cAccent, warmth, twilight);
+      hitRough = 0.68;
     }
 
     // Hover guide rail for empty orthogonal corridor
@@ -243,18 +240,18 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
   let volHit = intersectAABB(
     ro,
     invRd,
-    vec3<f32>(-halfW - 0.24, -0.02, boardOffZ - halfH - 0.24),
-    vec3<f32>( halfW + 0.24, 0.20, boardOffZ + halfH + 0.24),
+    vec3<f32>(-halfW - 0.25, -0.02, boardOffZ - halfH - 0.25),
+    vec3<f32>( halfW + 0.25, 0.20, boardOffZ + halfH + 0.25),
   );
   if (volHit.x <= volHit.y && volHit.y > 0.0) {
 
-  // 2. Raised 3D Frame Rails
+  // 2. Raised 3D Architectural Mitered Frame Rails
   {
-    let outerX = halfW + 0.19;
-    let outerZ = halfH + 0.19;
+    let outerX = halfW + 0.22;
+    let outerZ = halfH + 0.22;
     let innerX = halfW + 0.06;
     let innerZ = halfH + 0.06;
-    let fh : f32 = 0.066;
+    let fh : f32 = 0.056;
     var fmins = array<vec3<f32>, 4>(
       vec3<f32>(-outerX, -0.015, boardOffZ - outerZ),
       vec3<f32>(-outerX, -0.015, boardOffZ + innerZ),
@@ -274,20 +271,21 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
         let hp = ro + rd * tBox.x;
         let rawN = boxNormal(hp, fmins[fi], fmaxs[fi]);
         let isSide = abs(rawN.y) < 0.5;
-        hitN = select(rawN, normalize(vec3<f32>(rawN.x * 0.45, 0.89, rawN.z * 0.45)), isSide);
-        let baseFrame = cFrame * (0.94 + 0.18 * valueNoise(hp.xz * 14.0));
-        hitAlbedo = select(baseFrame, mix(baseFrame * 0.92, cPlate * 0.85, 0.30), isSide);
-        hitRough = 0.30;
-        hitMetal = 0.16;
-        hitEmissive = vec3<f32>(0.0);
-        let ap = abs(vec2<f32>(hp.x, hp.z - boardOffZ));
-        if (ap.x > innerX + 0.01 && ap.y > innerZ + 0.01) {
-          if (length(ap - vec2<f32>(innerX + 0.065, innerZ + 0.065)) < 0.026) {
-            hitAlbedo = cGold;
-            hitMetal = 0.85;
-            hitRough = 0.18;
-          }
-        }
+        hitN = select(rawN, normalize(vec3<f32>(rawN.x * 0.25, 0.97, rawN.z * 0.25)), isSide);
+        let bShade = evalOuterBorderShade(
+          vec2<f32>(hp.x, hp.z - boardOffZ),
+          isSide,
+          vec2<f32>(innerX, innerZ),
+          vec2<f32>(outerX, outerZ),
+          cFrame,
+          cPlate,
+          cGold,
+          cAccent,
+        );
+        hitAlbedo = bShade.albedo;
+        hitRough = bShade.rough;
+        hitMetal = bShade.metal;
+        hitEmissive = bShade.emissive;
         hitKind = 1;
       }
     }

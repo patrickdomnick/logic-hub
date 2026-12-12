@@ -1,18 +1,18 @@
 import type { Soundscape } from '../audio/soundscape';
 import type { BackendClient, LeaderboardEntry, LeaderboardKind } from '../backend';
-import { GAME_REGISTRY, getGamePlugin } from '../games/registry';
+import { getGamePlugin } from '../games/registry';
 import { getLocale, hydrateI18n, setLanguagePref, t } from '../i18n';
 import { isIosDevice, isMacSafari, isStandalonePwa, type InstallPromptController } from '../pwa';
 import type { WebGPURaytracer } from '../renderer/webgpu';
 import {
   AVATAR_COLORS,
-  countCleanLevels,
   getGameProgress,
   saveStore,
   type AppStore,
 } from '../store';
 import type { SheetName } from '../testBridge';
 import type { SimSnapshot } from '../wasmBridge';
+import { renderHubSheet } from './hub';
 
 export type ActiveSheet = SheetName;
 
@@ -140,89 +140,28 @@ export function createSheetsController(deps: SheetsDeps) {
   };
 
   const renderMenuSheet = (): void => {
-    const list = byId('hub-games-list');
-    list.innerHTML = '';
-    const dateKey = deps.getDateKey();
-    const activeGameId = deps.getActiveGameId();
-
-    for (const plugin of GAME_REGISTRY) {
-      const prog = getGameProgress(deps.store, plugin.id);
-      const cleanCount = countCleanLevels(prog);
-      const nextIdx = prog.activeRun?.mode === 'sequence' ? prog.activeRun.levelIndex : prog.highestUnlocked;
-      const dailyRec = prog.dailies[dateKey];
-
-      const card = document.createElement('div');
-      card.className = `hub-game-card${plugin.id === activeGameId ? ' is-active' : ''}`;
-      card.dataset.gameId = plugin.id;
-
-      const head = document.createElement('div');
-      head.className = 'hub-game-head';
-      const title = document.createElement('h3');
-      title.textContent = t(plugin.nameKey);
-      const stat = document.createElement('span');
-      stat.className = 'hub-game-stat';
-      stat.textContent = `${cleanCount}/${plugin.curatedCount} ✓`;
-      head.append(title, stat);
-
-      const desc = document.createElement('p');
-      desc.className = 'sheet-muted';
-      desc.textContent = t(plugin.taglineKey);
-
-      const actions = document.createElement('div');
-      actions.className = 'hub-game-actions';
-
-      const contBtn = document.createElement('button');
-      contBtn.type = 'button';
-      contBtn.className = 'btn-accent';
-      contBtn.id = `btn-hub-continue-${plugin.id}`;
-      contBtn.textContent = `${t('common.continue')} · ${t('hud.level', { n: nextIdx + 1 })}`;
-      contBtn.addEventListener('click', () => {
+    renderHubSheet({
+      store: deps.store,
+      backend: deps.backend,
+      activeGameId: deps.getActiveGameId(),
+      dateKey: deps.getDateKey(),
+      onContinue: (gameId, nextIdx) => {
         deps.sound.unlock();
-        void deps.startGameLevel(plugin.id, nextIdx);
-      });
-
-      const dailyBtn = document.createElement('button');
-      dailyBtn.type = 'button';
-      dailyBtn.className = 'pill-btn';
-      dailyBtn.id = `btn-hub-daily-${plugin.id}`;
-      dailyBtn.textContent = dailyRec
-        ? dailyRec.noHints
-          ? t('menu.dailyDoneClean')
-          : t('menu.dailyDoneHinted')
-        : t('menu.dailyOpen', { date: dateKey });
-      dailyBtn.addEventListener('click', () => {
+        void deps.startGameLevel(gameId, nextIdx);
+      },
+      onStartDaily: (gameId) => {
         deps.sound.unlock();
-        void deps.startGameDaily(plugin.id);
-      });
-
-      const levelsBtn = document.createElement('button');
-      levelsBtn.type = 'button';
-      levelsBtn.className = 'pill-btn';
-      levelsBtn.id = `btn-hub-levels-${plugin.id}`;
-      levelsBtn.textContent = t('common.levels');
-      levelsBtn.addEventListener('click', () => {
+        void deps.startGameDaily(gameId);
+      },
+      onOpenLevels: (gameId) => {
         returnSheet = 'menu';
-        openLevelsSheet(plugin.id);
-      });
-
-      const rulesBtn = document.createElement('button');
-      rulesBtn.type = 'button';
-      rulesBtn.className = 'pill-btn';
-      rulesBtn.id = `btn-hub-rules-${plugin.id}`;
-      rulesBtn.textContent = t('common.rules');
-      rulesBtn.addEventListener('click', () => {
+        openLevelsSheet(gameId);
+      },
+      onOpenRules: (gameId) => {
         returnSheet = 'menu';
-        openRulesSheet(plugin.id);
-      });
-
-      const subRow = document.createElement('div');
-      subRow.className = 'hub-game-sub-actions';
-      subRow.append(levelsBtn, rulesBtn);
-
-      actions.append(contBtn, dailyBtn, subRow);
-      card.append(head, desc, actions);
-      list.appendChild(card);
-    }
+        openRulesSheet(gameId);
+      },
+    });
 
     const installCard = byId('menu-install-card');
     const installHint = byId('menu-install-hint');
@@ -330,6 +269,19 @@ export function createSheetsController(deps: SheetsDeps) {
       const li = document.createElement('li');
       li.textContent = t(key);
       list.appendChild(li);
+    }
+    const tipsBox = byId('rules-tips-box');
+    const tipsList = byId('rules-tips-list');
+    tipsList.innerHTML = '';
+    if (plugin.tipsKeys.length > 0) {
+      tipsBox.hidden = false;
+      for (const tipKey of plugin.tipsKeys) {
+        const li = document.createElement('li');
+        li.textContent = t(tipKey);
+        tipsList.appendChild(li);
+      }
+    } else {
+      tipsBox.hidden = true;
     }
     setSheet('rules');
   };
@@ -507,6 +459,7 @@ export function createSheetsController(deps: SheetsDeps) {
   byId('btn-close-profile').addEventListener('click', () => setSheet(returnSheet));
   byId('btn-save-profile').addEventListener('click', async () => {
     const name = byId<HTMLInputElement>('input-display-name').value;
+    deps.store.auth.onboarded = true;
     await deps.backend.updateProfile(deps.store, name, deps.store.auth.avatarColor);
     setSheet(returnSheet);
   });
@@ -537,7 +490,7 @@ export function createSheetsController(deps: SheetsDeps) {
   });
 
   const backdropTargets: Array<[Exclude<ActiveSheet, 'none' | 'complete'>, () => void]> = [
-    ['menu', () => setSheet('none')],
+    ['menu', () => { if (deps.store.auth.onboarded) setSheet('none'); }],
     ['levels', () => setSheet(returnSheet)],
     ['rules', () => setSheet(returnSheet)],
     ['settings', () => setSheet(returnSheet)],

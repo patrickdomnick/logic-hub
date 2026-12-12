@@ -36,6 +36,7 @@ export interface AuthState {
   token: string;
   displayName: string;
   avatarColor: string;
+  onboarded: boolean;
 }
 
 export interface SettingsState {
@@ -92,6 +93,7 @@ export function createDefaultStore(): AppStore {
       token: '',
       displayName: 'Player',
       avatarColor: AVATAR_COLORS[0],
+      onboarded: false,
     },
     outbox: [],
   };
@@ -164,8 +166,20 @@ export function migrateStore(raw: unknown): AppStore {
       autoCrossout: typeof obj.settings.autoCrossout === 'boolean' ? obj.settings.autoCrossout : true,
     };
   }
-  if (obj.auth && typeof obj.auth === 'object') {
-    base.auth = { ...base.auth, ...obj.auth };
+  const rawAuth = obj.auth && typeof obj.auth === 'object' ? (obj.auth as Partial<AuthState>) : null;
+  if (rawAuth) {
+    base.auth = { ...base.auth, ...rawAuth };
+  }
+  if (!rawAuth || typeof rawAuth.onboarded !== 'boolean') {
+    const hasIdentity = Boolean(base.auth.userId)
+      || (base.auth.displayName.trim() !== '' && base.auth.displayName !== 'Player');
+    const hasGameProgress = Object.values(base.games).some((g) => (
+      g.highestUnlocked > 0
+      || g.activeRun !== null
+      || Object.keys(g.levels).length > 0
+      || Object.keys(g.dailies).length > 0
+    ));
+    base.auth.onboarded = hasIdentity || hasGameProgress;
   }
   if (Array.isArray(obj.outbox)) {
     base.outbox = obj.outbox.slice(-64);

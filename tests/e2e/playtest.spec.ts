@@ -43,6 +43,7 @@ async function solveBoardWithRealTaps(page: Page): Promise<void> {
 }
 
 test('Mobile iPhone 16 portrait: direct resume, PWA assets, touch raycast, 0-FPS idle, hint-free leaderboards & sheets', async ({ page, request }, testInfo) => {
+  test.setTimeout(240_000);
   const errors = attachRuntimeGuards(page);
 
   for (const asset of [
@@ -62,14 +63,36 @@ test('Mobile iPhone 16 portrait: direct resume, PWA assets, touch raycast, 0-FPS
   await page.waitForFunction(() => Boolean(window.__GAME_TEST__), null, { timeout: 25_000 });
   await page.evaluate(() => window.__GAME_TEST__!.stepTicks(6));
 
-  // Direct zero-tap resume straight onto Level 1
+  // First load spawns players on the Hub with inline Name Selection & zero horizontal overflow
+  const firstLoadState = await page.evaluate(() => ({
+    screen: window.__GAME_TEST__!.getScreen(),
+    overflowX: document.documentElement.scrollWidth - window.innerWidth,
+  }));
+  expect(firstLoadState.screen).toBe('menu');
+  expect(firstLoadState.overflowX).toBeLessThanOrEqual(1);
+  await expect(page.locator('#sheet-menu')).toBeVisible();
+  await expect(page.locator('#input-hub-name')).toBeVisible();
+  await expect(page.locator('#btn-close-menu')).toBeHidden();
+  await page.screenshot({ path: testInfo.outputPath('hub-first-load-mobile.png') });
+
+  await page.fill('#input-hub-name', 'Nova');
+  await page.click('#hub-avatar-swatches .swatch-btn >> nth=1');
+  await page.click('#btn-hub-save-name');
+  await expect(page.locator('#hub-profile-panel')).toContainText('Nova');
+  await expect(page.locator('#btn-close-menu')).toBeVisible();
+  await page.click('#btn-hub-continue-bridges');
+  await page.evaluate(() => window.__GAME_TEST__!.stepTicks(6));
+
   const bootState = await page.evaluate(() => ({
     screen: window.__GAME_TEST__!.getScreen(),
     snap: window.__GAME_TEST__!.getSnapshot(),
+    store: window.__GAME_TEST__!.getStoreSnapshot(),
   }));
   expect(bootState.screen).toBe('none');
   expect(bootState.snap.mode).toBe('sequence');
   expect(bootState.snap.levelIndex).toBe(0);
+  expect(bootState.store.auth.displayName).toBe('Nova');
+  expect(bootState.store.auth.onboarded).toBe(true);
 
   const beforeTapPng = await page.screenshot({ path: testInfo.outputPath('gameplay-mobile.png') });
   const beforeMetrics = analyzePngPixels(beforeTapPng);
@@ -199,9 +222,12 @@ test('Mobile iPhone 16 portrait: direct resume, PWA assets, touch raycast, 0-FPS
   const reloadedState = await page.evaluate(() => ({
     screen: window.__GAME_TEST__!.getScreen(),
     snap: window.__GAME_TEST__!.getSnapshot(),
+    store: window.__GAME_TEST__!.getStoreSnapshot(),
   }));
   expect(reloadedState.screen).toBe('none');
   expect(reloadedState.snap.levelIndex).toBe(2);
+  expect(reloadedState.store.auth.displayName).toBe('Nova');
+  expect(reloadedState.store.auth.onboarded).toBe(true);
 
   const diag = await page.evaluate(() => window.__GAME_TEST__!.getRendererDiagnostics());
   expect(diag?.validationErrors.length ?? 0).toBe(0);
@@ -220,6 +246,10 @@ test('Desktop viewport (1280x800): adaptive framing, Daily mode, corridor click,
 
   await page.goto('/');
   await page.waitForFunction(() => Boolean(window.__GAME_TEST__), null, { timeout: 25_000 });
+  await page.evaluate(() => window.__GAME_TEST__!.stepTicks(6));
+  expect(await page.evaluate(() => window.__GAME_TEST__!.getScreen())).toBe('menu');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: testInfo.outputPath('hub-desktop.png') });
 
   await page.evaluate(() => {
     window.__GAME_TEST__!.startDaily(20261210);
@@ -395,7 +425,16 @@ test('Chambers: mobile portrait & desktop framing, tap cycle, Auto-Crossout togg
   expect((await page.evaluate(() => window.__GAME_TEST__!.getSnapshot())).hintCount).toBe(0);
   await expect(page.locator('#hud-hinted')).toBeHidden();
 
-  // Solve Level 1 cleanly with real 1-tap touch taps -> completion modal -> Next Level unlocks Level 2
+  // Verify Rules sheet shows Chambers Deduction Guidelines (4 core deduction tips)
+  await page.evaluate(() => window.__GAME_TEST__!.openSheet('rules'));
+  await expect(page.locator('#sheet-rules')).toBeVisible();
+  await expect(page.locator('#rules-tips-box')).toBeVisible();
+  await expect(page.locator('#rules-tips-list li')).toHaveCount(4);
+  await page.evaluate(() => window.__GAME_TEST__!.openSheet('none'));
+
+  // Solve Level 1 cleanly with real 1-tap touch taps -> capture newly completed room highlight -> Next Level
+  const initSatisfied = lv1Nodes.filter((n) => (n.flags & 2) !== 0).map((n) => n.index);
+  let capturedRoomComplete = false;
   for (let i = 0; i < lv1Nodes.length; i++) {
     if (!lv1Sol[i]) continue;
     const mark = await page.evaluate((idx) => window.__GAME_TEST__!.getNodes()[idx].connected, i);
@@ -404,7 +443,19 @@ test('Chambers: mobile portrait & desktop framing, tap cycle, Auto-Crossout togg
       await touchNodeAt(page, i);
     }
     await touchNodeAt(page, i);
+    if (!capturedRoomComplete) {
+      const roomDone = await page.evaluate((prev) => {
+        const prevSet = new Set(prev);
+        return window.__GAME_TEST__!.getNodes().some((n) => !prevSet.has(n.index) && (n.flags & 2) !== 0);
+      }, initSatisfied);
+      if (roomDone) {
+        capturedRoomComplete = true;
+        await page.evaluate(() => window.__GAME_TEST__!.stepTicks(4));
+        await page.screenshot({ path: testInfo.outputPath('chambers-room-complete.png') });
+      }
+    }
   }
+  expect(capturedRoomComplete).toBe(true);
   await page.evaluate(() => window.__GAME_TEST__!.stepTicks(120));
   expect((await page.evaluate(() => window.__GAME_TEST__!.getSnapshot())).phase).toBe('complete');
   await expect(page.locator('#sheet-complete')).toBeVisible();

@@ -100,8 +100,14 @@ func (e *Engine) syncBuffers() {
 			continue
 		}
 		r := e.Rooms[rm]
+		rf := e.RoomFlash[rm] / 0.75
+		if rf < 0 {
+			rf = 0
+		} else if rf > 0.96 {
+			rf = 0.96
+		}
 		e.Scene[off+0] = float32(r.Quota)
-		e.Scene[off+1] = float32(r.Placed)
+		e.Scene[off+1] = float32(r.Placed) + rf*0.5
 		e.Scene[off+2] = r.TintSeed
 		e.Scene[off+3] = float32(r.BadgeCell)
 	}

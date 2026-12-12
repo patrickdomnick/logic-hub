@@ -23,21 +23,21 @@ One line per area: what owns what. For large files, `grep -n` for the symbol you
 - `bridges_test.go` — Curated 100-seed uniqueness, endless/daily determinism, guardrails, hints, 0-alloc `Step` tests.
 
 ## Rendering — `src/renderer/` & `src/games/<id>/shader.wgsl`
-- `src/renderer/common.wgsl` — Shared WGSL camera, `toLinear`, `acesToneMap` + `sqrt`, SDF helpers, solar sky & key light.
+- `src/renderer/common.wgsl` — Shared WGSL camera, `toLinear`, `acesToneMap` + `sqrt`, SDF helpers, solar sky & key light, studio atelier backdrop (`evalStudioBackdrop`), and architectural mitered frame (`evalOuterBorderShade`).
 - `src/games/bridges/shader.wgsl` — Self-contained Bridges raytracer (`SceneFloats = 1304`) with stations, segmented capacity rings, bridges, Roadblocks, Overpasses, drag & hint rails.
 - `src/renderer/webgpu.ts` — WebGPU adapter/device lifecycle, per-game pipeline cache (`setGameShader`), dynamic DPR, `device.lost` recovery.
 
 ## Game plugins & App shell — `src/`
 - `src/games/types.ts`, `src/games/registry.ts`, `src/games/bridges/index.ts` — Pluggable game registry and plugin descriptors.
-- `src/main.ts` — Parallel boot, direct zero-tap resume, dynamic game switching, 0-FPS idle `rAF` loop, test bridge.
+- `src/main.ts` — Parallel boot, first-load Hub onboarding vs returning zero-tap resume, dynamic game switching, 0-FPS idle `rAF` loop, test bridge.
 - `src/input.ts` — Dual mobile/desktop pointer, drag, hover, right-click, and keyboard (`Z`/`U`/`R`/`H`/`M`/`Esc`) handlers.
 - `src/wasmBridge.ts` — Streaming per-game WASM loader and typed `SimSnapshot` / `NodeTelemetry` / `EdgeTelemetry` / `PropTelemetry`.
 - `src/camera.ts` — Aspect-aware pinhole raycast matching `src/renderer/common.wgsl`.
 - `src/audio/soundscape.ts` — Procedural pentatonic Web Audio + iOS `audioSession` + `'interrupted'` recovery + haptics.
-- `src/store.ts` — Multi-game `localStorage` persistence (`logic-hub-store-v1`), monotonic `noHints` completions, `activeRun`, outbox.
+- `src/store.ts` — Multi-game `localStorage` persistence (`logic-hub-store-v1`), monotonic `noHints` completions, `activeRun`, outbox, `AuthState.onboarded`.
 - `src/backend.ts` — Mock/Cloudflare client (`LH-` sync codes, `/api/completions`, `/api/me/sync`, `/api/leaderboard?kind=progress|daily`).
 - `src/config.ts`, `src/clock.ts`, `src/i18n.ts`, `src/pwa.ts`, `src/errorReporter.ts`, `src/testBridge.ts`.
-- `src/ui/fx.ts`, `src/ui/sheets.ts` — Hub, Levels picker, Rules, 2-tab Leaderboards, Settings, Sync, Feedback, Complete sheet controllers.
+- `src/ui/fx.ts`, `src/ui/hub.ts`, `src/ui/sheets.ts` — Lively Hub with name/avatar selector & SVG previews, Levels picker, Rules + Deduction Guidelines, 2-tab Leaderboards, Settings, Sync, Feedback, Complete sheet controllers.
 
 ## Backend — `workers/api/`
 - `src/index.ts` — Cloudflare Worker API (`LH-` sync codes, `/api/completions`, `/api/me/sync`, hint-free Progress & Daily leaderboards, crash/feedback).

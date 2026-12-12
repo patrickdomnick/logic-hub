@@ -233,7 +233,7 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
     let p = ro + rd * tPlane;
     let lp = vec2<f32>(p.x, p.z - boardOffZ);
     let dBoard = sdBox2(lp, vec2<f32>(halfW + 0.02, halfH + 0.02));
-    let dFrame = sdBox2(lp, vec2<f32>(halfW + 0.22, halfH + 0.22));
+    let dFrame = sdBox2(lp, vec2<f32>(halfW + 0.27, halfH + 0.27));
     planeCol0 = clamp(i32(floor((lp.x + halfW) / cs)), 0, n - 1);
     planeRow0 = clamp(i32(floor((lp.y + halfH) / cs)), 0, n - 1);
 
@@ -252,6 +252,7 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
 
       let rm = scene.rooms[rmId];
       let rmQuota = i32(rm.x + 0.5);
+      let rmFlash = clamp((rm.y - floor(rm.y + 0.001)) * 2.0833333, 0.0, 1.0);
       let colorIdx = clamp(i32(rm.z + 0.5), 0, 5);
 
       let cx = (f32(cc) - f32(n - 1) * 0.5) * cs;
@@ -262,10 +263,16 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
       let gridLine = smoothstep(0.45, 0.495, cellBorder);
       let grain = valueNoise(lp * 20.0);
 
+      var roomEdge : f32 = 0.0;
+      if ((wallMask & 1) != 0 && q.y < -0.26) { roomEdge = max(roomEdge, smoothstep(-0.26, -0.45, q.y)); }
+      if ((wallMask & 2) != 0 && q.x >  0.26) { roomEdge = max(roomEdge, smoothstep( 0.26,  0.45, q.x)); }
+      if ((wallMask & 4) != 0 && q.y >  0.26) { roomEdge = max(roomEdge, smoothstep( 0.26,  0.45, q.y)); }
+      if ((wallMask & 8) != 0 && q.x < -0.26) { roomEdge = max(roomEdge, smoothstep(-0.26, -0.45, q.x)); }
+
       var floorCol = roomTintColor(colorIdx, themeIdx, cDeck, cPlate) * (0.94 + 0.12 * grain);
       if ((flags & 2) != 0) {
-        floorCol = mix(floorCol, cAccent * 0.45 + cGold * 0.35, 0.08);
-        hitEmissive += mix(cAccent, cGold, 0.32) * (0.035 + 0.055 * smoothstep(0.32, 0.47, cellBorder));
+        floorCol = mix(floorCol, mix(cGold, cIvory, 0.32), 0.07 + 0.14 * roomEdge);
+        hitEmissive += mix(cAccent, cGold, 0.52) * (0.035 + 0.17 * roomEdge);
       }
       floorCol = mix(floorCol, cFrame * 0.60, gridLine * 0.32);
 
@@ -348,6 +355,13 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
         hitEmissive += mix(cGold, cAccent, 0.35) * cGlow;
         floorCol = mix(floorCol, mix(cGold, cIvory, 0.40), clamp(cGlow * 0.45, 0.0, 0.55));
       }
+      if (rmFlash > 0.005) {
+        let rmEnv = smoothstep(0.0, 0.18, rmFlash) * (0.42 + 0.58 * rmFlash);
+        let rmSweep = 0.72 + 0.28 * cos((lp.x + lp.y) * 3.8 + rmFlash * 7.5);
+        let rmGlow = (0.34 + 0.68 * roomEdge) * rmEnv * rmSweep;
+        floorCol = mix(floorCol, mix(cGold, cIvory, 0.45), clamp(rmGlow * 0.48, 0.0, 0.58));
+        hitEmissive += mix(cGold, cAccent, 0.30) * rmGlow * 0.92;
+      }
 
       // Unmistakable Visual Hint Overlay (16 = golden place target + 8-point star, 32 = crimson wrong-prism halo)
       if ((flags & 16) != 0) {
@@ -379,33 +393,31 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
       hitRough = 0.42;
       hitMetal = 0.08;
     } else if (dFrame <= 0.0) {
-      hitAlbedo = cFrame * (1.05 + 0.16 * valueNoise(lp * 14.0));
-      hitRough = 0.32;
-      hitMetal = 0.14;
+      hitAlbedo = cFrame * (0.58 + 0.10 * valueNoise(lp * 14.0));
+      hitRough = 0.34;
+      hitMetal = 0.22;
       hitKind = 1;
     } else {
-      let skyBg = evalSolarSky(ndc, cSkyTop, cFrame, warmth, twilight);
-      let radialFalloff = exp(-length(lp) * 0.22);
-      hitAlbedo = mix(skyBg * 0.75, cFrame * 0.92, radialFalloff * 0.65);
-      hitRough = 0.65;
+      hitAlbedo = evalStudioBackdrop(lp, ndc, halfW, halfH, cSkyTop, cFrame, cGold, cAccent, warmth, twilight);
+      hitRough = 0.68;
     }
   }
 
   let volHit = intersectAABB(
     ro,
     invRd,
-    vec3<f32>(-halfW - 0.25, -0.02, boardOffZ - halfH - 0.25),
-    vec3<f32>( halfW + 0.25, 0.22, boardOffZ + halfH + 0.25),
+    vec3<f32>(-halfW - 0.27, -0.02, boardOffZ - halfH - 0.27),
+    vec3<f32>( halfW + 0.27, 0.22, boardOffZ + halfH + 0.27),
   );
   if (volHit.x <= volHit.y && volHit.y > 0.0) {
 
-  // 2. Outer Raised Chamfered Frame Rails + 2-Pip Row/Col Quota Pips
+  // 2. Outer Raised Architectural Mitered Frame + Recessed 2-Pip Row/Col Sockets
   {
-    let outerX = halfW + 0.21;
-    let outerZ = halfH + 0.21;
+    let outerX = halfW + 0.24;
+    let outerZ = halfH + 0.24;
     let innerX = halfW + 0.02;
     let innerZ = halfH + 0.02;
-    let fh : f32 = 0.064;
+    let fh : f32 = 0.056;
     var fmins = array<vec3<f32>, 4>(
       vec3<f32>(-outerX, -0.015, boardOffZ - outerZ),
       vec3<f32>(-outerX, -0.015, boardOffZ + innerZ),
@@ -425,62 +437,80 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
         let hp = ro + rd * tBox.x;
         let rawN = boxNormal(hp, fmins[fi], fmaxs[fi]);
         let isSide = abs(rawN.y) < 0.5;
-        hitN = select(rawN, normalize(vec3<f32>(rawN.x * 0.45, 0.89, rawN.z * 0.45)), isSide);
-        let baseFrame = cFrame * (0.94 + 0.18 * valueNoise(hp.xz * 14.0));
-        hitAlbedo = select(baseFrame, mix(baseFrame * 0.92, cPlate * 0.85, 0.30), isSide);
-        hitRough = 0.30;
-        hitMetal = 0.16;
-        hitEmissive = vec3<f32>(0.0);
+        hitN = select(rawN, normalize(vec3<f32>(rawN.x * 0.25, 0.97, rawN.z * 0.25)), isSide);
+        let bShade = evalOuterBorderShade(
+          vec2<f32>(hp.x, hp.z - boardOffZ),
+          isSide,
+          vec2<f32>(innerX, innerZ),
+          vec2<f32>(outerX, outerZ),
+          cFrame,
+          cPlate,
+          cGold,
+          cAccent,
+        );
+        hitAlbedo = bShade.albedo;
+        hitRough = bShade.rough;
+        hitMetal = bShade.metal;
+        hitEmissive = bShade.emissive;
         hitKind = 1;
 
-        // Corner brass pins
-        let ap = abs(vec2<f32>(hp.x, hp.z - boardOffZ));
-        if (ap.x > innerX + 0.01 && ap.y > innerZ + 0.01) {
-          if (length(ap - vec2<f32>(innerX + 0.095, innerZ + 0.095)) < 0.026) {
-            hitAlbedo = cGold;
-            hitMetal = 0.85;
-            hitRough = 0.18;
-          }
-        }
-        // Permanent 2-pip indicators along Top (cols) & Left (rows) top faces + brief flare on completion
+        // Permanent 2-pip indicators along Top (cols) & Left (rows) in recessed bezel sockets
         if (!isSide && fi == 0 && abs(hp.x) < halfW) {
           let colF = (hp.x + halfW) / cs;
           let cc = clamp(i32(floor(colF)), 0, n - 1);
           let fx = (fract(colF) - 0.5) * cs;
-          let fz = hp.z - (boardOffZ - innerZ - 0.095);
+          let fz = hp.z - (boardOffZ - innerZ - 0.110);
           let cCnt = getLineCount(3, cc);
           let cFlash = getLineFlash(3, cc);
-          let dP0 = length(vec2<f32>(fx + 0.042, fz));
-          let dP1 = length(vec2<f32>(fx - 0.042, fz));
+          let dP0 = length(vec2<f32>(fx + 0.044, fz));
+          let dP1 = length(vec2<f32>(fx - 0.044, fz));
           let pipIdx = select(1, 0, dP0 < dP1);
           let dPip = min(dP0, dP1);
-          if (dPip < 0.025) {
-            let pipGlow = select(cGold, cAccent, cCnt == 2);
-            if (pipIdx < cCnt) {
-              hitAlbedo = mix(pipGlow, cIvory, cFlash * 0.45);
-              hitEmissive = pipGlow * (0.42 + cFlash * 0.72);
+          if (dPip < 0.036) {
+            if (dPip >= 0.025) {
+              let rim = 1.0 - smoothstep(0.025, 0.034, dPip);
+              hitAlbedo = mix(cDeck * 0.34, cGold * 0.72, rim * 0.45);
+              hitRough = 0.46;
+              hitMetal = 0.25;
+              hitEmissive = vec3<f32>(0.0);
             } else {
-              hitAlbedo = cDeck * 0.65;
+              let pipGlow = select(cGold, cAccent, cCnt == 2);
+              if (pipIdx < cCnt) {
+                hitAlbedo = mix(pipGlow, cIvory, cFlash * 0.45);
+                hitEmissive = pipGlow * (0.44 + cFlash * 0.74);
+              } else {
+                hitAlbedo = cDeck * 0.48;
+                hitEmissive = vec3<f32>(0.0);
+              }
             }
           }
         } else if (!isSide && fi == 2 && abs(hp.z - boardOffZ) < halfH) {
           let rowF = (hp.z - boardOffZ + halfH) / cs;
           let rr = clamp(i32(floor(rowF)), 0, n - 1);
           let fz = (fract(rowF) - 0.5) * cs;
-          let fx = hp.x - (-innerX - 0.095);
+          let fx = hp.x - (-innerX - 0.110);
           let rCnt = getLineCount(0, rr);
           let rFlash = getLineFlash(0, rr);
-          let dP0 = length(vec2<f32>(fx, fz + 0.042));
-          let dP1 = length(vec2<f32>(fx, fz - 0.042));
+          let dP0 = length(vec2<f32>(fx, fz + 0.044));
+          let dP1 = length(vec2<f32>(fx, fz - 0.044));
           let pipIdx = select(1, 0, dP0 < dP1);
           let dPip = min(dP0, dP1);
-          if (dPip < 0.025) {
-            let pipGlow = select(cGold, cAccent, rCnt == 2);
-            if (pipIdx < rCnt) {
-              hitAlbedo = mix(pipGlow, cIvory, rFlash * 0.45);
-              hitEmissive = pipGlow * (0.42 + rFlash * 0.72);
+          if (dPip < 0.036) {
+            if (dPip >= 0.025) {
+              let rim = 1.0 - smoothstep(0.025, 0.034, dPip);
+              hitAlbedo = mix(cDeck * 0.34, cGold * 0.72, rim * 0.45);
+              hitRough = 0.46;
+              hitMetal = 0.25;
+              hitEmissive = vec3<f32>(0.0);
             } else {
-              hitAlbedo = cDeck * 0.65;
+              let pipGlow = select(cGold, cAccent, rCnt == 2);
+              if (pipIdx < rCnt) {
+                hitAlbedo = mix(pipGlow, cIvory, rFlash * 0.45);
+                hitEmissive = pipGlow * (0.44 + rFlash * 0.74);
+              } else {
+                hitAlbedo = cDeck * 0.48;
+                hitEmissive = vec3<f32>(0.0);
+              }
             }
           }
         }

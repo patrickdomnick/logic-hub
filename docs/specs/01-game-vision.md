@@ -12,8 +12,8 @@
   - **Daily Puzzle**: One UTC `YYYYMMDD`-seeded puzzle per game per day.
 - **Strict Sequential Unlocking + Hint Safety Net**: Solve Level `N` (with or without hints) to unlock Level `N+1`. Any completed level can be replayed anytime. Every game exposes an opt-in solver-backed **Hint** so no player gets stuck.
 - **Zero Spoilers**: Resting boards never leak solver or solution bits into GPU buffers or visuals; causal feedback occurs only on player interaction or explicit Hint request.
-- **Unified Tactile Visuals & Feel**: Every game shares 4 linear-space raytraced material palettes (`Jewel Atelier`, `Cyber Arcade`, `Sunlit Studio`, `Cathedral Glass`), 24-hour real-world solar lighting (with manual override), layered pentatonic Web Audio + haptics, and a true **0-FPS idle loop** when animations settle.
-- **Direct Resume**: Booting Logic Hub resumes directly into the player's active board (or next unlocked level) with zero taps; the **Hub** button opens the game library, level picker, rules, leaderboards, settings, sync, and feedback.
+- **Unified Tactile Visuals & Feel**: Every game shares 4 linear-space raytraced material palettes (`Jewel Atelier`, `Cyber Arcade`, `Sunlit Studio`, `Cathedral Glass`), architectural mitered outer borders (inner brass fillet, outer pinstripe groove, 45° bronze corner clasps + rivets) over an atelier studio drafting backdrop, 24-hour real-world solar lighting (with manual override), layered pentatonic Web Audio + haptics, and a true **0-FPS idle loop** when animations settle.
+- **First-Load Hub Onboarding & Direct Resume**: Fresh visitors (`!store.auth.onboarded`) land in the interactive **Logic Hub** overlay with inline **Solver Name + 6-color Avatar Swatch + Shuffle Name** selection, collection promises, inline SVG mini-board previews, `Goal`/`Controls`/`Progression` cards, mechanic chips, and progress meters; returning players resume directly into their active board with zero taps. **Rules** sheets include game-specific **Deduction Guidelines**.
 - **Hint-Free Progress & Daily Leaderboards**: Cloudflare D1 tracks two separate leaderboards per game:
   1. **Levels Progress**: Ranks players by hint-free sequential levels completed (`noHints = true`), tie-broken by highest hint-free level reached and earliest achievement.
   2. **Daily Completed**: Ranks players by hint-free Daily puzzles completed (`noHints = true`).
@@ -21,7 +21,7 @@
 
 ## 2. Pluggable Multi-Game Architecture
 - Shared simulation core in `sim/core/` (solar curve, theme palettes, deterministic RNG, shared `StateFloats = 32` ABI header).
-- Shared WebGPU WGSL camera, lighting, SDF helpers, and tone-mapping prelude in `src/renderer/common.wgsl`.
+- Shared WebGPU WGSL camera, lighting, SDF helpers, studio backdrop (`evalStudioBackdrop`), architectural frame (`evalOuterBorderShade`), and tone-mapping prelude in `src/renderer/common.wgsl`.
 - Each game lives self-contained under `sim/games/<id>/` → `public/games/<id>.wasm` (`<= 250 KB` budget) and `src/games/<id>/shader.wgsl` + `index.ts`, registered in `src/games/registry.ts`.
 
 ## 3. Game #1 — Bridges (`bridges`)
@@ -45,7 +45,7 @@ Simplified Hashiwokakero (*Bridges*) distilled from `conveyer-sushi`:
 ## 4. Game #2 — Chambers (`chambers`)
 2-Star Battle puzzle with 6-color sculptural rooms, spatial obstacles, and zero-guess human-logic verification:
 - **Core Rules & Visual Clarity**:
-  1. Place **2 faceted 8-ray crystalline Star Prisms** in every row and every column. Dropping the 2nd Prism in any row or column triggers a short `0.65s` light sweep along that line while keeping room highlights and permanent **2-pip frame rim indicators** lit.
+  1. Place **2 faceted 8-ray crystalline Star Prisms** in every row and every column. Dropping the 2nd Prism in any row or column triggers a short `0.65s` light sweep along that line, and completing any chamber's quota triggers a celebratory `0.75s` highlight sweep (`RoomFlash`) plus a refined resting inner-wall rim sheen on satisfied rooms (`flags & 2`), alongside recessed **2-pip frame rim sockets**.
   2. Each **Chamber** uses planar 6-coloring (`0` orthogonal adjacent color collisions) framed by dark obsidian-slate interior walls and requires its target count (`2` by default, or `1` / `3` on Special Chambers with dark slate corner medallions; quotas sum to `2N`).
   3. **Zero Touching**: No two Star Prisms may touch orthogonally or diagonally (all 8 neighbors stay empty).
   4. **Clear Piece Distinction**: Starting locked pieces render as bolted 4-rivet bronze-steel **Diamond Lock Anchors**, visibly distinct from player-placed 8-ray crystalline **Star Prisms** and dark inlaid `×` **Blocked Pillars**.
@@ -59,8 +59,8 @@ Simplified Hashiwokakero (*Bridges*) distilled from `conveyer-sushi`:
   - **Tier 3 (Levels 51–75 · + Special 1/3 Chambers)**: `9×9 → 10×10`, Pillars plus Special `1` & `3` Chambers.
   - **Tier 4 (Levels 76–100 · + Linked Pads)**: `10×10`, combining Pillars, Special Chambers, and solver-verified load-bearing Linked Pads.
   - **Levels 101+ & Daily**: Deterministic rotation across `8×8–10×10` and all 4 mechanic tiers.
-- **Controls, Visual-Only Solver Hints & Auto-Crossout**:
+- **Controls, Visual-Only Solver Hints, Auto-Crossout & Deduction Guidelines**:
   - **1-Tap Placement**: Single tap toggles `Empty ↔ Star Prism` (or clears `Manual × -> Empty`) with live conflict guardrails.
   - **Hold / Drag Marking**: Holding (`260ms`) or dragging across tiles paints/erases `×` markers only (never placing or removing Star Prisms), grouped as 1 Undo step; desktop supports hover highlights, right-click `×` toggle, and `Z`/`U`/`R`/`H`/`M`/`Esc`.
   - **Auto-Crossout** (default **On**, toggleable in Settings) subtly dots tiles ruled out by current Prisms/links without overwriting manual `×` marks.
-  - Zero-guessing deductive solver (`DeduceSolve` + `CountSolutions == 1`) backs every board and **visual-only Hints** (no banner text): golden cell wash + sharp 8-point golden star silhouette for forced placements, or crimson halo + ruby-tinted Star Prism to highlight a contradicting piece to remove.
+  - Zero-guessing deductive solver (`DeduceSolve` + `CountSolutions == 1`) backs every board, **visual-only Hints** (gold star targets / ruby conflict halos), and `#sheet-rules` **Deduction Guidelines** (Line Saturation, Strip-of-4 Squeeze, `1×2` Pair Shadow, and `2×2` Block Cap).

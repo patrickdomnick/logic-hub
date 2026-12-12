@@ -12,7 +12,11 @@ export interface GamePlugin {
   id: string;
   nameKey: TranslationKey;
   taglineKey: TranslationKey;
+  genreKey: TranslationKey;
+  summaryPointsKeys: readonly TranslationKey[];
+  mechanicChipKeys: readonly TranslationKey[];
   rulesKeys: readonly TranslationKey[];
+  tipsKeys: readonly TranslationKey[];
   alertKeys: Readonly<Record<number, TranslationKey>>;
   hintKeys: Readonly<Record<number, TranslationKey>>;
   wasmUrl: string;
