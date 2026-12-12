@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/patrickdomnick/logic-hub/compare/v0.5.0...v0.6.0) (2026-12-12)
+
+
+### Features
+
+* add Trails puzzle game with sawtooth progression ([4dad37f](https://github.com/patrickdomnick/logic-hub/commit/4dad37f46431e3c853d94c66a990dc1feb2c05c5))
+
 ## [0.5.0](https://github.com/patrickdomnick/logic-hub/compare/v0.4.0...v0.5.0) (2026-12-12)
 
 
