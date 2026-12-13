@@ -102,6 +102,12 @@ fn sdChamberDigit(p : vec2<f32>, digit : i32) -> f32 {
   return min(min(sdSegment(p, tl, tr), sdSegment(p, tr, br)), min(sdSegment(p, ml, mr), sdSegment(p, bl, br)));
 }
 
+// Per-prism ambient spin angle (radians); alternating direction for a lively but calm field
+fn prismSpin(idx : i32, t : f32) -> f32 {
+  let dir = select(-1.0, 1.0, (idx & 1) == 0);
+  return dir * t * 0.42 + f32(idx) * 0.37;
+}
+
 fn evalLinkColor(kind : i32, cGold : vec3<f32>, cAccent : vec3<f32>) -> vec3<f32> {
   if (kind == 4) {
     return cAccent;
@@ -206,6 +212,9 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
   let sunInt    = scene.h3.w;
   let warmth    = scene.h4.x;
   let twilight  = scene.h4.y;
+  let satRatio  = scene.h5.z;
+  let motion    = clamp(uRender.motion, 0.0, 1.0);
+  let mTime     = uRender.timeSec;
 
   let cSkyTop  = toLinear(scene.pal[0].rgb);
   let cFrame   = toLinear(scene.pal[1].rgb);
@@ -384,6 +393,21 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
         hitEmissive += cCrimson * clamp(flashT * 1.4, 0.0, 1.0) * eMask * 0.65;
       }
 
+      // Rotating light fan cast by a placed Star Prism onto its own floor tile
+      if (motion > 0.001 && mark == 2 && kind != 2 && (flags & 32) == 0 && anim > 0.5) {
+        let rot = prismSpin(idx, mTime);
+        let qa = atan2(q.y, q.x);
+        let rq = length(q);
+        let rays = pow(abs(cos(4.0 * (qa - rot))), 14.0);
+        let fanFade = smoothstep(0.50, 0.16, rq) * smoothstep(0.10, 0.20, rq);
+        let breathe = 0.65 + 0.35 * sin(mTime * 1.3 + f32(idx) * 1.7);
+        var fanCol = mix(cAccent, cIvory, 0.5);
+        if (kind == 3 || kind == 4) {
+          fanCol = mix(evalLinkColor(kind, cGold, cAccent), cIvory, 0.35);
+        }
+        hitEmissive += fanCol * rays * fanFade * breathe * 0.42 * motion;
+      }
+
       if (phase == 1 && victoryT < 0.98) {
         let ring = 1.0 - smoothstep(0.0, 0.36, abs(length(lp) - waveRad));
         hitEmissive += mix(cAccent, cGold, 0.45) * ring * (1.0 - victoryT) * 0.54;
@@ -399,6 +423,9 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
       hitKind = 1;
     } else {
       hitAlbedo = evalStudioBackdrop(lp, ndc, halfW, halfH, cSkyTop, cFrame, cGold, cAccent, warmth, twilight);
+      let amb = evalAmbientBackdrop(lp, halfW, halfH, mTime, motion, satRatio, themeIdx, phase == 1, cGold, cAccent, warmth, twilight);
+      hitAlbedo *= amb.w;
+      hitEmissive += amb.rgb;
       hitRough = 0.68;
     }
   }
@@ -706,10 +733,16 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
           let starY1 = cylY1 + 0.072 * scale;
           let armL = cs * 0.35 * scale;
           let armW = cs * 0.068 * scale;
-          let hitA = intersectRotatedBox(ro, rd, cx, cz, starY0, starY1, armL, armW, 1.0, 0.0);
-          let hitB = intersectRotatedBox(ro, rd, cx, cz, starY0, starY1, armW, armL, 1.0, 0.0);
-          let hitC = intersectRotatedBox(ro, rd, cx, cz, starY0, starY1, armL * 0.84, armW * 0.84, 0.70710678, 0.70710678);
-          let hitD = intersectRotatedBox(ro, rd, cx, cz, starY0, starY1, armW * 0.84, armL * 0.84, 0.70710678, 0.70710678);
+          // Slow ambient spin (frozen at rest orientation while Battery Saver is on)
+          let spin = select(0.0, prismSpin(idx, mTime), motion > 0.001 && !isWrong);
+          let cs0 = cos(spin);
+          let sn0 = sin(spin);
+          let cs45 = cos(spin + 0.78539816);
+          let sn45 = sin(spin + 0.78539816);
+          let hitA = intersectRotatedBox(ro, rd, cx, cz, starY0, starY1, armL, armW, cs0, sn0);
+          let hitB = intersectRotatedBox(ro, rd, cx, cz, starY0, starY1, armW, armL, cs0, sn0);
+          let hitC = intersectRotatedBox(ro, rd, cx, cz, starY0, starY1, armL * 0.84, armW * 0.84, cs45, sn45);
+          let hitD = intersectRotatedBox(ro, rd, cx, cz, starY0, starY1, armW * 0.84, armL * 0.84, cs45, sn45);
 
           var bestStar = hitA;
           if (hitB.x < bestStar.x) { bestStar = hitB; }
@@ -733,7 +766,10 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
             hitMetal = 0.36;
             hitRough = 0.16;
             let prismWave = select(0.26, 0.38 + 0.16 * sin(elapsed * 4.2 - (cx + cz) * 1.4), phase == 1);
-            hitEmissive = starCol * prismWave;
+            // Occasional crystalline twinkle + glint as a facet turns toward the viewer
+            let twinkle = pow(max(sin(mTime * 0.9 + f32(idx) * 2.39), 0.0), 24.0);
+            let facetGlint = pow(max(dot(reflect(rd, hitN), normalize(vec3<f32>(0.3, 1.0, 0.4))), 0.0), 18.0);
+            hitEmissive = starCol * (prismWave + (twinkle * 0.9 + facetGlint * 0.35) * motion);
             if (isWrong) {
               hitEmissive = cCrimson * (0.28 + 0.34 * remPulse);
             } else if (flashT > 0.01) {

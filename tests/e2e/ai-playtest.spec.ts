@@ -173,6 +173,7 @@ test('Autonomous AI Playtest · Game #1 Bridges (tiers 1-4, endless, daily, them
   }
 
   await page.evaluate(() => {
+    window.__GAME_TEST__!.setBatterySaver(true);
     window.__GAME_TEST__!.startLevel(0);
     window.__GAME_TEST__!.hint();
     return window.__GAME_TEST__!.stepTicks(240);
@@ -283,6 +284,7 @@ test('Autonomous AI Playtest · Game #2 Chambers (tiers 1-4, endless, daily, 0-F
   sharedLevels.push(await playChambersToCompletion('Chambers Daily 20261210'));
 
   await page.evaluate(() => {
+    window.__GAME_TEST__!.setBatterySaver(true);
     window.__GAME_TEST__!.startLevel(0);
     window.__GAME_TEST__!.hint();
     return window.__GAME_TEST__!.stepTicks(240);

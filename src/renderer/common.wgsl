@@ -3,8 +3,8 @@
 
 struct RenderUniforms {
   resolution : vec2<f32>,
-  timeSec    : f32,
-  pad0       : f32,
+  timeSec    : f32, // ambient motion clock (frozen while Battery Saver is on)
+  motion     : f32, // ambient motion intensity 0..1 (0 = still, 0-FPS idle)
 };
 
 struct VsOut {
@@ -224,6 +224,90 @@ fn evalStudioBackdrop(
   col = mix(col, mix(cFrame * 1.18, inkTint, 0.34), gridLine * 0.11 * gridMask);
   col = mix(col, inkTint, (compass1 * 0.18 + compass2 * 0.11 + diagLine * 0.13) * ringMask);
   return col * dropShad;
+}
+
+// Living backdrop: drifting light motes, rotating compass glints, grid energy
+// pulses and slow cloud-light that mirror board progress, palette and solar mood.
+// Returns rgb = additive emission, a = albedo multiplier. Zero cost when motion == 0.
+fn evalAmbientBackdrop(
+  lp : vec2<f32>,
+  halfW : f32,
+  halfH : f32,
+  t : f32,
+  motion : f32,
+  progress : f32,
+  themeIdx : i32,
+  solved : bool,
+  cGold : vec3<f32>,
+  cAccent : vec3<f32>,
+  warmth : f32,
+  twilight : f32,
+) -> vec4<f32> {
+  if (motion <= 0.001) {
+    return vec4<f32>(0.0, 0.0, 0.0, 1.0);
+  }
+  let prog = clamp(progress, 0.0, 1.0);
+  let solvedF = select(0.0, 1.0, solved);
+  let dOuter = sdBox2(lp, vec2<f32>(halfW + 0.23, halfH + 0.23));
+  let away = smoothstep(0.05, 0.55, max(dOuter, 0.0));
+  let rBoard = length(lp);
+  let fade = away / (1.0 + 0.10 * rBoard * rBoard);
+
+  // Theme flavor weights: 0 Jewel (balanced), 1 Cyber (grid energy), 2 Sunlit (dust & clouds), 3 Cathedral (ring glints)
+  let isCyber = select(0.0, 1.0, themeIdx == 1);
+  let isSunlit = select(0.0, 1.0, themeIdx == 2);
+  let isGlass = select(0.0, 1.0, themeIdx == 3);
+
+  var emit = vec3<f32>(0.0);
+
+  // 1. Drifting light motes: sunlit dust by day, slow fireflies at night
+  let moteCol = mix(mix(cGold, vec3<f32>(1.0, 0.92, 0.78), 0.45), mix(cAccent, vec3<f32>(0.75, 1.0, 0.85), 0.25), twilight);
+  let rise = 0.06 + 0.05 * prog + 0.16 * solvedF;
+  for (var k : i32 = 0; k < 2; k = k + 1) {
+    let kf = f32(k);
+    let scale = 1.35 + kf * 0.95;
+    let q = lp * scale + vec2<f32>(sin(t * 0.07 + kf * 2.1) * 0.6 + t * 0.018 * (kf + 1.0), t * rise * (1.0 + kf * 0.6));
+    let cell = floor(q);
+    let f = fract(q);
+    let h = hash21(cell + vec2<f32>(kf * 17.0, kf * 5.0));
+    let density = 0.34 + 0.30 * prog + 0.20 * isSunlit + 0.25 * solvedF;
+    if (h < density) {
+      let jitter = vec2<f32>(hash21(cell + vec2<f32>(1.3, 7.7)), hash21(cell + vec2<f32>(9.1, 3.3))) * 0.7 + vec2<f32>(0.15);
+      let wob = vec2<f32>(sin(t * 0.9 + h * 31.0), cos(t * 0.7 + h * 17.0)) * 0.08;
+      let dm = length(f - jitter - wob);
+      let size = mix(0.045, 0.075, hash21(cell + vec2<f32>(4.4, 2.2))) * (1.0 - kf * 0.25);
+      let twinkle = 0.45 + 0.55 * sin(t * (0.8 + h * 1.9) + h * 40.0);
+      let core = 1.0 - smoothstep(0.0, size, dm);
+      let halo = (1.0 - smoothstep(0.0, size * 3.2, dm)) * 0.25;
+      emit += moteCol * (core * 0.9 + halo) * max(twinkle, 0.0) * (0.22 + 0.22 * twilight) * (1.0 - kf * 0.3);
+    }
+  }
+
+  // 2. Compass ring glints orbiting the board (faster as the board fills in)
+  let ringR1 = max(halfW, halfH) + 0.62;
+  let ringR2 = ringR1 + 0.56;
+  let ang = atan2(lp.y, lp.x);
+  let spin = t * (0.10 + 0.22 * prog + 0.35 * solvedF);
+  let ring1 = 1.0 - smoothstep(0.0, 0.03, abs(rBoard - ringR1));
+  let ring2 = 1.0 - smoothstep(0.0, 0.026, abs(rBoard - ringR2));
+  let glint1 = pow(0.5 + 0.5 * cos(ang - spin), 28.0) + pow(0.5 + 0.5 * cos(ang - spin + PI), 28.0) * 0.6;
+  let glint2 = pow(0.5 + 0.5 * cos(ang + spin * 0.7 + 1.3), 22.0);
+  let ringCol = mix(cGold, cAccent, 0.35 + 0.4 * isGlass);
+  emit += ringCol * (ring1 * glint1 + ring2 * glint2 * 0.8) * (0.55 + 0.6 * isGlass + 0.4 * prog) * away;
+
+  // 3. Grid energy pulses flowing outward along the drafting grid
+  let gridStep : f32 = 0.62;
+  let gp = abs(fract(lp / gridStep - 0.5) - 0.5) * gridStep;
+  let gridLine = 1.0 - smoothstep(0.0, 0.016, min(gp.x, gp.y));
+  let wave = fract(rBoard * 0.42 - t * (0.07 + 0.08 * isCyber + 0.10 * prog));
+  let pulse = smoothstep(0.0, 0.08, wave) * (1.0 - smoothstep(0.08, 0.30, wave));
+  emit += mix(cAccent, cGold, 0.3) * gridLine * pulse * fade * (0.10 + 0.16 * isCyber + 0.12 * prog + 0.12 * solvedF);
+
+  // 4. Slow drifting cloud light (daylight only)
+  let cloud = valueNoise(lp * 0.32 + vec2<f32>(t * 0.022, t * 0.013));
+  let cloudMul = 1.0 + (cloud - 0.5) * (0.16 + 0.10 * isSunlit) * (1.0 - twilight) * away;
+
+  return vec4<f32>(emit * motion, mix(1.0, cloudMul, motion));
 }
 
 struct BorderShade {

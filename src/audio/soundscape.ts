@@ -1,8 +1,11 @@
 import type { AudioEventCounters } from '../wasmBridge';
+import { AmbientMusic, type AmbientMood } from './ambientMusic';
 
 const SOLAR_SCALE_SEMITONES = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26];
 const SILENT_WAV_DATA_URI =
   'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+const MASTER_GAIN = 0.35;
+const MAX_ORB_TICKS_PER_SEC = 7;
 
 interface NavigatorWithAudioSession extends Navigator {
   audioSession?: {
@@ -10,11 +13,18 @@ interface NavigatorWithAudioSession extends Navigator {
   };
 }
 
-function configureIosAudioSession(): void {
+type IosSessionType = 'playback' | 'ambient';
+
+/**
+ * iOS Safari 17+ `navigator.audioSession`:
+ * - `'playback'` while sound is on, so SFX & music play even with the silent switch.
+ * - `'ambient'` while muted, so we never interrupt Spotify, podcasts or other apps.
+ */
+function setIosAudioSession(type: IosSessionType): void {
   try {
     const nav = navigator as NavigatorWithAudioSession;
-    if (nav.audioSession && nav.audioSession.type !== 'playback') {
-      nav.audioSession.type = 'playback';
+    if (nav.audioSession && nav.audioSession.type !== type) {
+      nav.audioSession.type = type;
     }
   } catch {
     // Unsupported browser
@@ -28,8 +38,11 @@ function midiToHz(midi: number): number {
 export interface AudioDiagnostics {
   initialized: boolean;
   muted: boolean;
+  musicEnabled: boolean;
+  musicPlaying: boolean;
   notesScheduled: number;
   state: string;
+  sessionType: string;
 }
 
 export function vibratePattern(enabled: boolean, pattern: number | number[]): void {
@@ -44,56 +57,135 @@ export function vibratePattern(enabled: boolean, pattern: number | number[]): vo
 }
 
 /**
- * Zero-asset procedural Web Audio soundscape & haptics controller.
+ * Zero-asset procedural Web Audio soundscape, ambient score & haptics controller.
  * Self-heals iOS WebKit `'interrupted'` AudioContexts and frozen `currentTime`.
+ * Muting fully releases audio (context closed + `'ambient'` session), so other
+ * apps' audio keeps playing untouched.
  */
 export class Soundscape {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private sfxBus: GainNode | null = null;
+  private music: AmbientMusic | null = null;
   private muted = false;
+  private musicEnabled = true;
+  private hidden = false;
   private initialized = false;
   private notesScheduled = 0;
   private lastCounters: AudioEventCounters | null = null;
   private lastCheckedTime = -1;
   private frozenTicks = 0;
   private routeAudioEl: HTMLAudioElement | null = null;
+  private mood: AmbientMood = { gameId: 'bridges', progress: 0, twilight: 0, solved: false };
+  private orbWindowStart = 0;
+  private orbWindowCount = 0;
 
-  constructor(muted: boolean) {
+  constructor(muted: boolean, musicEnabled = true) {
     this.muted = muted;
+    this.musicEnabled = musicEnabled;
+    if (muted) setIosAudioSession('ambient');
   }
 
   setMuted(muted: boolean): void {
     this.muted = muted;
-    if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.35, this.ctx.currentTime, 0.03);
+    if (muted) {
+      this.releaseAudio();
+    } else {
+      this.unlock();
     }
   }
 
+  setMusicEnabled(enabled: boolean): void {
+    this.musicEnabled = enabled;
+    this.syncMusic();
+  }
+
+  setMood(mood: AmbientMood): void {
+    this.mood = mood;
+    this.music?.setMood(mood);
+  }
+
+  /** Fade out, close the context and hand the iOS audio session back to other apps. */
+  private releaseAudio(): void {
+    setIosAudioSession('ambient');
+    this.music?.stop();
+    if (this.routeAudioEl) {
+      try {
+        this.routeAudioEl.pause();
+      } catch {
+        // ignore
+      }
+    }
+    const ctx = this.ctx;
+    const gain = this.masterGain;
+    this.ctx = null;
+    this.masterGain = null;
+    this.sfxBus = null;
+    this.music = null;
+    if (ctx && gain) {
+      try {
+        gain.gain.setTargetAtTime(0, ctx.currentTime, 0.03);
+      } catch {
+        // ignore
+      }
+      window.setTimeout(() => {
+        void ctx.close().catch(() => undefined);
+      }, 160);
+    }
+  }
+
+  private syncMusic(): void {
+    if (!this.music || !this.ctx) return;
+    const shouldPlay = this.musicEnabled && !this.muted && !this.hidden && this.ctx.state === 'running';
+    if (shouldPlay && !this.music.isRunning()) this.music.start();
+    else if (!shouldPlay && this.music.isRunning()) this.music.stop();
+  }
+
   setVisibilityHidden(hidden: boolean): void {
+    this.hidden = hidden;
     if (!this.ctx) return;
     if (hidden) {
+      this.music?.stop();
       if (this.ctx.state === 'running') {
         void this.ctx.suspend().catch(() => undefined);
       }
     } else if (!this.muted) {
-      void this.ctx.resume().catch(() => undefined);
+      void this.ctx
+        .resume()
+        .then(() => this.syncMusic())
+        .catch(() => undefined);
     }
   }
 
   unlock(): void {
-    configureIosAudioSession();
+    if (this.muted) {
+      // Never grab the audio session while muted: Spotify & co. keep playing.
+      setIosAudioSession('ambient');
+      return;
+    }
+    setIosAudioSession('playback');
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return;
       this.ctx = new AudioCtx();
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = this.muted ? 0 : 0.35;
+      this.masterGain.gain.value = MASTER_GAIN;
       this.masterGain.connect(this.ctx.destination);
+      this.sfxBus = this.ctx.createGain();
+      this.sfxBus.connect(this.masterGain);
+      this.music = new AmbientMusic(this.ctx, this.masterGain);
+      this.music.setMood(this.mood);
       this.initialized = true;
     }
 
     if (this.ctx.state === 'suspended' || (this.ctx.state as string) === 'interrupted') {
-      void this.ctx.resume().catch(() => undefined);
+      void this.ctx
+        .resume()
+        .then(() => this.syncMusic())
+        .catch(() => undefined);
+    } else {
+      this.syncMusic();
     }
 
     if (!this.routeAudioEl && typeof Audio !== 'undefined') {
@@ -109,8 +201,46 @@ export class Soundscape {
     }
   }
 
+  /**
+   * Soft marimba "plink" when a Bridges courier orb reaches a station.
+   * Rate-limited so busy networks hum instead of clatter.
+   */
+  playOrbTick(degree: number, pan: number, intensity = 1): void {
+    if (this.muted || !this.ctx || !this.sfxBus || this.ctx.state !== 'running') return;
+    const nowMs = performance.now();
+    if (nowMs - this.orbWindowStart > 1000) {
+      this.orbWindowStart = nowMs;
+      this.orbWindowCount = 0;
+    }
+    if (this.orbWindowCount >= MAX_ORB_TICKS_PER_SEC) return;
+    this.orbWindowCount++;
+
+    const n = SOLAR_SCALE_SEMITONES.length;
+    const semis = SOLAR_SCALE_SEMITONES[((degree % n) + n) % n];
+    const t0 = this.ctx.currentTime + 0.005;
+    const osc = this.ctx.createOscillator();
+    const env = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(midiToHz(74 + semis), t0);
+    env.gain.setValueAtTime(0.0001, t0);
+    env.gain.exponentialRampToValueAtTime(0.05 * Math.max(0.2, Math.min(1, intensity)), t0 + 0.006);
+    env.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.32);
+    osc.connect(env);
+    let tail: AudioNode = env;
+    if (typeof this.ctx.createStereoPanner === 'function') {
+      const panner = this.ctx.createStereoPanner();
+      panner.pan.setValueAtTime(Math.max(-0.8, Math.min(0.8, pan)), t0);
+      env.connect(panner);
+      tail = panner;
+    }
+    tail.connect(this.sfxBus);
+    osc.start(t0);
+    osc.stop(t0 + 0.36);
+    this.notesScheduled++;
+  }
+
   private playTone(freqHz: number, durSec: number, type: OscillatorType, gainAmt: number, delaySec = 0): void {
-    if (this.muted || !this.ctx || !this.masterGain) return;
+    if (this.muted || !this.ctx || !this.sfxBus) return;
     const now = this.ctx.currentTime;
     if (this.lastCheckedTime === now) {
       this.frozenTicks++;
@@ -134,7 +264,7 @@ export class Soundscape {
     env.gain.exponentialRampToValueAtTime(0.0001, t0 + durSec);
 
     osc.connect(env);
-    env.connect(this.masterGain);
+    env.connect(this.sfxBus);
     osc.start(t0);
     osc.stop(t0 + durSec + 0.02);
     this.notesScheduled++;
@@ -198,11 +328,20 @@ export class Soundscape {
   }
 
   getDiagnostics(): AudioDiagnostics {
+    let sessionType = 'unsupported';
+    try {
+      sessionType = (navigator as NavigatorWithAudioSession).audioSession?.type ?? 'unsupported';
+    } catch {
+      // ignore
+    }
     return {
       initialized: this.initialized,
       muted: this.muted,
-      notesScheduled: this.notesScheduled,
-      state: this.ctx?.state ?? 'uninitialized',
+      musicEnabled: this.musicEnabled,
+      musicPlaying: this.music?.isRunning() ?? false,
+      notesScheduled: this.notesScheduled + (this.music?.notesScheduled ?? 0),
+      state: this.ctx?.state ?? (this.initialized ? 'released' : 'uninitialized'),
+      sessionType,
     };
   }
 }

@@ -4,6 +4,13 @@ import type { RendererDiagnostics } from './renderer/webgpu';
 import type { AppStore } from './store';
 import type { CellTelemetry, EdgeTelemetry, NodeTelemetry, PropTelemetry, SimSnapshot } from './wasmBridge';
 
+export interface MotionDiagnostics {
+  enabled: boolean;
+  active: boolean;
+  level: number;
+  clock: number;
+}
+
 export type SheetName = 'menu' | 'levels' | 'rules' | 'settings' | 'profile' | 'leaderboard' | 'feedback' | 'complete' | 'none';
 
 export interface GameTestApi {
@@ -36,6 +43,9 @@ export interface GameTestApi {
   getLeaderboardTab(): LeaderboardKind;
   setLeaderboardTab(kind: LeaderboardKind): Promise<void>;
   openSheet(name: SheetName): void;
+  /** Battery Saver: pauses ambient motion so the board can rest at a true 0 FPS. */
+  setBatterySaver(on: boolean): void;
+  getMotionDiagnostics(): MotionDiagnostics;
 }
 
 declare global {

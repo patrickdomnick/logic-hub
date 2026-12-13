@@ -289,6 +289,8 @@ export function createSheetsController(deps: SheetsDeps) {
   const renderSettingsSheet = (): void => {
     byId('val-theme').textContent = t(`theme.${deps.store.settings.themeIdx}` as 'theme.0');
     byId('val-audio').textContent = deps.store.settings.muted ? t('common.off') : t('common.on');
+    byId('val-music').textContent = deps.store.settings.musicEnabled ? t('common.on') : t('common.off');
+    byId<HTMLButtonElement>('btn-toggle-music').disabled = deps.store.settings.muted;
     byId('val-haptics').textContent = deps.store.settings.hapticsEnabled ? t('common.on') : t('common.off');
     byId('val-battery').textContent = deps.store.settings.batterySaver ? t('common.on') : t('common.off');
     byId('val-auto-crossout').textContent = deps.store.settings.autoCrossout ? t('common.on') : t('common.off');
@@ -413,6 +415,13 @@ export function createSheetsController(deps: SheetsDeps) {
   byId('btn-toggle-audio').addEventListener('click', () => {
     deps.store.settings.muted = !deps.store.settings.muted;
     deps.sound.setMuted(deps.store.settings.muted);
+    saveStore(deps.store);
+    renderSettingsSheet();
+  });
+  byId('btn-toggle-music').addEventListener('click', () => {
+    deps.store.settings.musicEnabled = !deps.store.settings.musicEnabled;
+    deps.sound.setMusicEnabled(deps.store.settings.musicEnabled);
+    deps.sound.unlock();
     saveStore(deps.store);
     renderSettingsSheet();
   });

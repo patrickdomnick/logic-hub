@@ -142,7 +142,24 @@ test('Mobile iPhone 16 portrait: direct resume, PWA assets, touch raycast, 0-FPS
   expect(diffPngPct(beforeTapPng, afterTapPng)).toBeGreaterThan(0.2);
   expect((await page.evaluate(() => window.__GAME_TEST__!.getSnapshot())).activeEdges).toBeGreaterThan(0);
 
-  // Undo & Hint pulse settles cleanly to true 0-FPS idle after 4s
+  // Ambient motion is alive by default at a capped frame rate (living backdrop, courier orbs)
+  const motionStart = await page.evaluate(() => ({
+    frames: window.__GAME_TEST__!.getRendererDiagnostics()!.renderedFrames,
+    motion: window.__GAME_TEST__!.getMotionDiagnostics(),
+  }));
+  expect(motionStart.motion.enabled).toBe(true);
+  await page.waitForTimeout(600);
+  const motionEnd = await page.evaluate(() => ({
+    frames: window.__GAME_TEST__!.getRendererDiagnostics()!.renderedFrames,
+    motion: window.__GAME_TEST__!.getMotionDiagnostics(),
+  }));
+  expect(motionEnd.motion.active).toBe(true);
+  expect(motionEnd.motion.clock).toBeGreaterThan(motionStart.motion.clock);
+  expect(motionEnd.frames - motionStart.frames).toBeGreaterThan(2);
+  expect(motionEnd.frames - motionStart.frames).toBeLessThan(40);
+
+  // Battery Saver: Undo & Hint pulse settles cleanly to true 0-FPS idle after 4s
+  await page.evaluate(() => window.__GAME_TEST__!.setBatterySaver(true));
   await page.click('#btn-hud-undo');
   expect((await page.evaluate(() => window.__GAME_TEST__!.getSnapshot())).activeEdges).toBe(0);
   await page.click('#btn-hud-hint');
@@ -339,7 +356,12 @@ test('Chambers: mobile portrait & desktop framing, tap cycle, Auto-Crossout togg
   expect(initSnap.progressTotal).toBe(16);
   expect(initSnap.phase).toBe('playing');
 
-  // Verify 0-FPS idle at rest
+  // Verify 0-FPS idle at rest (Battery Saver pauses ambient motion)
+  await page.evaluate(() => {
+    window.__GAME_TEST__!.setBatterySaver(true);
+    return window.__GAME_TEST__!.stepTicks(2);
+  });
+  await page.waitForTimeout(60);
   const f0 = await page.evaluate(() => window.__GAME_TEST__!.getRendererDiagnostics()!.renderedFrames);
   await page.waitForTimeout(450);
   const f1 = await page.evaluate(() => window.__GAME_TEST__!.getRendererDiagnostics()!.renderedFrames);
@@ -562,7 +584,12 @@ test('Trails: mobile portrait & desktop framing, tap/drag/hold controls, visual-
   expect(initSnap.gridCols).toBe(3);
   expect(initSnap.phase).toBe('playing');
 
-  // Verify 0-FPS idle at rest
+  // Verify 0-FPS idle at rest (Battery Saver pauses ambient motion)
+  await page.evaluate(() => {
+    window.__GAME_TEST__!.setBatterySaver(true);
+    return window.__GAME_TEST__!.stepTicks(2);
+  });
+  await page.waitForTimeout(60);
   const f0 = await page.evaluate(() => window.__GAME_TEST__!.getRendererDiagnostics()!.renderedFrames);
   await page.waitForTimeout(450);
   const f1 = await page.evaluate(() => window.__GAME_TEST__!.getRendererDiagnostics()!.renderedFrames);

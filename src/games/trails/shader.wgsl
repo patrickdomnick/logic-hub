@@ -2,7 +2,7 @@
 // Appended to src/renderer/common.wgsl. Exact 1068-float ABI parity with sim/games/trails.
 
 struct EdgeItem {
-  a : vec4<f32>, // edgeKind (0=norm,1=blockedBorder,2=blockedBySquare), state (0=empty,1=trail,2=cross), isVertical (0/1), loopOrder
+  a : vec4<f32>, // edgeKind (0=norm,1=blockedBorder,2=blockedBySquare), state (0=empty,1=trail,2=cross), isVertical (0/1), packed trail path (see decodeTrailPath)
   b : vec4<f32>, // flags (1=autoCross,2=hover,4=error,8=hintAdd,16=hintRem,32=victoryLoop), animProg, flashTimer, liftY
 };
 
@@ -84,6 +84,34 @@ fn intersectRotatedBox(
   let ln = boxNormal(hp, bmin, bmax);
   let wn = vec3<f32>(ln.x * cosA - ln.z * sinA, ln.y, ln.x * sinA + ln.z * cosA);
   return vec4<f32>(tB.x, wn);
+}
+
+// Packed trail path: dir * ((len*2 + closed)*128 + step + 1) — see sim/games/trails/graph.go tracePathOrder.
+// Returns (step, len, dir, closed); len == 0 when the edge is not part of a traced trail.
+fn decodeTrailPath(v : f32) -> vec4<f32> {
+  let mag = i32(abs(v) + 0.5);
+  if (mag <= 0) {
+    return vec4<f32>(0.0);
+  }
+  let stepI = (mag % 128) - 1;
+  let hi = mag / 128;
+  return vec4<f32>(f32(stepI), f32(max(hi / 2, 1)), sign(v), f32(hi % 2));
+}
+
+// Soft light pulse flowing along a trail; tA = 0..1 from VertA to VertB.
+fn trailPulse(path : vec4<f32>, tA : f32, t : f32) -> f32 {
+  if (path.y < 0.5) {
+    return 0.0;
+  }
+  let along = select(1.0 - tA, tA, path.z > 0.0);
+  let pos = path.x + clamp(along, 0.0, 1.0);
+  var spacing : f32 = 5.0;
+  if (path.w > 0.5) {
+    spacing = path.y / max(1.0, round(path.y / 5.0));
+  }
+  let w = fract((pos - t * 1.6) / spacing);
+  let d = min(w, 1.0 - w) * spacing;
+  return exp(-d * d / 0.30);
 }
 
 fn horizEdgeIdx(n : i32, vr : i32, c : i32) -> i32 {
@@ -215,6 +243,9 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
   let warmth    = scene.h4.x;
   let twilight  = scene.h4.y;
   let hovCell   = i32(scene.h6.x + 0.5);
+  let satRatio  = scene.h5.z;
+  let motion    = clamp(uRender.motion, 0.0, 1.0);
+  let mTime     = uRender.timeSec;
 
   let cSkyTop  = toLinear(scene.pal[0].rgb);
   let cFrame   = toLinear(scene.pal[1].rgb);
@@ -435,6 +466,9 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
       hitKind = 1;
     } else {
       hitAlbedo = evalStudioBackdrop(lp, ndc, halfW, halfH, cSkyTop, cFrame, cGold, cAccent, warmth, twilight);
+      let amb = evalAmbientBackdrop(lp, halfW, halfH, mTime, motion, satRatio, themeIdx, phase == 1, cGold, cAccent, warmth, twilight);
+      hitAlbedo *= amb.w;
+      hitEmissive += amb.rgb;
       hitRough = 0.68;
     }
   }
@@ -639,12 +673,18 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
               let pMult = select(0.75, 0.75 + 0.45 * sin(hintPulse * 8.0), hintPulse > 0.01);
               em = cCrimson * (0.38 + 0.38 * pMult);
             } else if ((eFlags & 32) != 0) {
-              let waveDist = abs(fract(loopOrd - victoryT * 1.2 + 1.0) - 0.5);
+              let loopNorm = (decodeTrailPath(loopOrd).x + 0.5) / max(decodeTrailPath(loopOrd).y, 1.0);
+              let waveDist = abs(fract(loopNorm - victoryT * 1.2 + 1.0) - 0.5);
               let waveAmt = smoothstep(0.26, 0.0, waveDist) * (1.0 - victoryT * 0.5);
               hitAlbedo = mix(trailCol, cGold, waveAmt * 0.70);
               em += mix(cGold, cIvory, 0.35) * (0.28 + waveAmt * 1.05);
             } else if ((eFlags & 2) != 0) {
               em += cGold * 0.30;
+            }
+            if (!isWrong && motion > 0.001) {
+              let tA = (hp.x - (ex - cs * 0.5)) / cs;
+              let pulse = trailPulse(decodeTrailPath(loopOrd), tA, mTime);
+              em += mix(cIvory, cGold, 0.35 + 0.4 * satRatio) * pulse * (0.55 + 0.45 * spine) * motion;
             }
             hitEmissive = em;
           }
@@ -738,12 +778,18 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
               let pMult = select(0.75, 0.75 + 0.45 * sin(hintPulse * 8.0), hintPulse > 0.01);
               em = cCrimson * (0.38 + 0.38 * pMult);
             } else if ((eFlags & 32) != 0) {
-              let waveDist = abs(fract(loopOrd - victoryT * 1.2 + 1.0) - 0.5);
+              let loopNorm = (decodeTrailPath(loopOrd).x + 0.5) / max(decodeTrailPath(loopOrd).y, 1.0);
+              let waveDist = abs(fract(loopNorm - victoryT * 1.2 + 1.0) - 0.5);
               let waveAmt = smoothstep(0.26, 0.0, waveDist) * (1.0 - victoryT * 0.5);
               hitAlbedo = mix(trailCol, cGold, waveAmt * 0.70);
               em += mix(cGold, cIvory, 0.35) * (0.28 + waveAmt * 1.05);
             } else if ((eFlags & 2) != 0) {
               em += cGold * 0.30;
+            }
+            if (!isWrong && motion > 0.001) {
+              let tA = (hp.z - (ez - cs * 0.5)) / cs;
+              let pulse = trailPulse(decodeTrailPath(loopOrd), tA, mTime);
+              em += mix(cIvory, cGold, 0.35 + 0.4 * satRatio) * pulse * (0.55 + 0.45 * spine) * motion;
             }
             hitEmissive = em;
           }

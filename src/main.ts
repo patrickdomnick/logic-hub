@@ -1,4 +1,6 @@
 import { Soundscape } from './audio/soundscape';
+import { BridgesOrbAudio } from './games/bridges/orbAudio';
+import { AmbientMotion } from './motion';
 import { createBackendClient, type LeaderboardKind } from './backend';
 import { projectWorldToScreen } from './camera';
 import { dateKeyToNumber, formatDateKey, resolveTrustedDateKey } from './clock';
@@ -64,7 +66,10 @@ async function boot(): Promise<void> {
 
   const boardStage = byId('board-stage');
   const canvas = byId<HTMLCanvasElement>('game-canvas');
-  const sound = new Soundscape(store.settings.muted);
+  const sound = new Soundscape(store.settings.muted, store.settings.musicEnabled);
+  const motion = new AmbientMotion();
+  motion.setEnabled(!store.settings.batterySaver);
+  const orbAudio = new BridgesOrbAudio();
   attachHapticOverlays([
     'btn-hud-menu',
     'hud-mode',
@@ -135,6 +140,21 @@ async function boot(): Promise<void> {
   let frameInFlight = false;
   let rafId = 0;
   let lastFrameMs = performance.now();
+  let lastAmbientMs = performance.now();
+  let switchingGame = false;
+  let lastMoodKey = '';
+
+  const syncMood = (snap: SimSnapshot): void => {
+    const hour = store.settings.solarAuto ? getLocalSolarHours() : store.settings.solarHour;
+    const fromNoon = Math.abs(hour - 13);
+    const twilight = Math.min(1, Math.max(0, (fromNoon - 5) / 2.5));
+    const progress = snap.progressTotal > 0 ? snap.progressDone / snap.progressTotal : 0;
+    const solved = snap.phase === 'complete';
+    const key = `${activePlugin.id}|${progress.toFixed(2)}|${twilight.toFixed(2)}|${solved}`;
+    if (key === lastMoodKey) return;
+    lastMoodKey = key;
+    sound.setMood({ gameId: activePlugin.id, progress, twilight, solved });
+  };
 
   const markDirty = (): void => {
     needsRender = true;
@@ -147,6 +167,10 @@ async function boot(): Promise<void> {
     sim.setTheme(store.settings.themeIdx);
     sim.setOption(1, store.settings.autoCrossout ? 1 : 0);
     gpu.resize(store.settings.batterySaver ? 1.25 : 2.0);
+    motion.setEnabled(!store.settings.batterySaver);
+    appShell.dataset.motion = store.settings.batterySaver ? 'off' : 'on';
+    motion.noteInput();
+    syncMood(sim.getSnapshot());
     markDirty();
   };
 
@@ -253,7 +277,11 @@ async function boot(): Promise<void> {
     sim.step(dt);
     const snap = sim.getSnapshot();
     sound.syncEvents(snap.audio, snap.progressDone, store.settings.hapticsEnabled);
-    if (dt === 0) syncStationCallouts(snap);
+    if (dt === 0) {
+      syncStationCallouts(snap);
+      orbAudio.invalidate();
+    }
+    syncMood(snap);
     renderHud(snap);
     if (snap.phase === 'complete') {
       if (!completionRecorded) {
@@ -269,10 +297,22 @@ async function boot(): Promise<void> {
   };
 
   const renderFrame = (): void => {
+    if (switchingGame) return;
     const snap = sim.getSnapshot();
-    gpu.setIdleThrottled(snap.isSettled && !needsRender);
-    gpu.render(sim.getSceneView(), performance.now() * 0.001);
+    gpu.setIdleThrottled(snap.isSettled && !needsRender && motion.level <= 0);
+    gpu.render(sim.getSceneView(), motion.clock, motion.level);
     needsRender = false;
+  };
+
+  /** Advance the ambient clock and let Bridges courier orbs chime at stations. */
+  const advanceAmbient = (now: number): void => {
+    const dt = Math.min(0.1, Math.max(0, (now - lastAmbientMs) * 0.001));
+    lastAmbientMs = now;
+    const prevClock = motion.clock;
+    const applied = motion.advance(dt, now);
+    if (applied > 0 && activePlugin.id === 'bridges' && sheets.getActiveSheet() === 'none') {
+      orbAudio.update(sim, sound, prevClock, motion.clock, applied);
+    }
   };
 
   function scheduleFrame(): void {
@@ -285,11 +325,24 @@ async function boot(): Promise<void> {
       }
       frameInFlight = true;
       try {
+        const settledBefore = sim.getSnapshot().isSettled;
+        const ambientActive = motion.isActive(now);
+        if (settledBefore && !needsRender && ambientActive) {
+          // Ambient-only frame: leave the settled sim untouched, redraw at a capped rate.
+          if (motion.shouldDrawAmbientFrame(now, sheets.getActiveSheet() !== 'none')) {
+            advanceAmbient(now);
+            renderFrame();
+          }
+          lastFrameMs = now;
+          scheduleFrame();
+          return;
+        }
         const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameMs) * 0.001));
         lastFrameMs = now;
+        advanceAmbient(now);
         const snap = runSimStep(dt);
-        if (!snap.isSettled || needsRender) renderFrame();
-        if (!snap.isSettled || needsRender) scheduleFrame();
+        if (!snap.isSettled || needsRender || motion.level > 0) renderFrame();
+        if (!snap.isSettled || needsRender || motion.isActive(now)) scheduleFrame();
         else gpu.setIdleThrottled(true);
       } finally {
         frameInFlight = false;
@@ -315,9 +368,16 @@ async function boot(): Promise<void> {
       nextSim = await WasmSimulation.load(plugin.wasmUrl);
       wasmCache.set(plugin.id, nextSim);
     }
-    activePlugin = plugin;
-    sim = nextSim;
-    await gpu.setGameShader(plugin.id, plugin.shaderCode, plugin.sceneFloats * 4);
+    // Ambient frames keep drawing while we switch: hold them until sim, pipeline & buffer agree.
+    switchingGame = true;
+    try {
+      await gpu.setGameShader(plugin.id, plugin.shaderCode, plugin.sceneFloats * 4);
+      activePlugin = plugin;
+      sim = nextSim;
+    } finally {
+      switchingGame = false;
+    }
+    orbAudio.invalidate();
     sound.resetSyncBaseline(sim.getSnapshot().audio);
   };
 
@@ -420,9 +480,22 @@ async function boot(): Promise<void> {
       if (ok && sheets.getActiveSheet() === 'menu') sheets.renderMenuSheet();
     });
   });
+  const wakeAmbient = (): void => {
+    const wasActive = motion.isActive();
+    motion.noteInput();
+    if (!wasActive && motion.isActive()) {
+      lastAmbientMs = performance.now();
+      scheduleFrame();
+    }
+  };
+  window.addEventListener('pointerdown', wakeAmbient, { capture: true, passive: true });
+  window.addEventListener('keydown', wakeAmbient, { capture: true, passive: true });
+
   document.addEventListener('visibilitychange', () => {
     const hidden = document.visibilityState === 'hidden';
     sound.setVisibilityHidden(hidden);
+    motion.setHidden(hidden);
+    lastAmbientMs = performance.now();
     if (!hidden) {
       gpu.resize(store.settings.batterySaver ? 1.25 : 2.0);
       if (store.settings.solarAuto) applySolarAndTheme();
@@ -615,6 +688,17 @@ async function boot(): Promise<void> {
       sheets.setReturnSheet('none');
       await sheets.openLeaderboardSheet(kind);
     },
+    setBatterySaver(on: boolean): void {
+      store.settings.batterySaver = on;
+      saveStore(store);
+      applySolarAndTheme();
+    },
+    getMotionDiagnostics: () => ({
+      enabled: !store.settings.batterySaver,
+      active: motion.isActive(),
+      level: motion.level,
+      clock: motion.clock,
+    }),
     openSheet(name): void {
       if (name === 'settings') sheets.renderSettingsSheet();
       if (name === 'levels') {
@@ -663,6 +747,7 @@ async function boot(): Promise<void> {
     sheets.setSheet('none');
   }
   renderFrame();
+  scheduleFrame();
 
   if (config.leaderboard.mode === 'cloudflare' && config.leaderboard.apiBaseUrl) {
     void resolveTrustedDateKey(config.leaderboard.apiBaseUrl, config.leaderboard.requestTimeoutMs).then((key) => {

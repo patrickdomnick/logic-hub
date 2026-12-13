@@ -23,7 +23,7 @@ One line per area: what owns what. For large files, `grep -n` for the symbol you
 - `bridges_test.go` — Curated 100-seed uniqueness, endless/daily determinism, guardrails, hints, 0-alloc `Step` tests.
 
 ## Rendering — `src/renderer/` & `src/games/<id>/shader.wgsl`
-- `src/renderer/common.wgsl` — Shared WGSL camera, `toLinear`, `acesToneMap` + `sqrt`, SDF helpers, solar sky & key light, studio atelier backdrop (`evalStudioBackdrop`), and architectural mitered frame (`evalOuterBorderShade`).
+- `src/renderer/common.wgsl` — Shared WGSL camera, `RenderUniforms` (`timeSec` ambient clock, `motion` intensity), living backdrop (`evalAmbientBackdrop`), `toLinear`, `acesToneMap` + `sqrt`, SDF helpers, solar sky & key light, studio atelier backdrop (`evalStudioBackdrop`), and architectural mitered frame (`evalOuterBorderShade`).
 - `src/games/bridges/shader.wgsl` — Self-contained Bridges raytracer (`SceneFloats = 1304`) with stations, segmented capacity rings, bridges, Roadblocks, Overpasses, drag & hint rails.
 - `src/renderer/webgpu.ts` — WebGPU adapter/device lifecycle, per-game pipeline cache (`setGameShader`), dynamic DPR, `device.lost` recovery.
 
@@ -33,10 +33,14 @@ One line per area: what owns what. For large files, `grep -n` for the symbol you
 - `src/input.ts` — Dual mobile/desktop pointer, drag, hover, right-click, and keyboard (`Z`/`U`/`R`/`H`/`M`/`Esc`) handlers.
 - `src/wasmBridge.ts` — Streaming per-game WASM loader and typed `SimSnapshot` / `NodeTelemetry` / `EdgeTelemetry` / `PropTelemetry`.
 - `src/camera.ts` — Aspect-aware pinhole raycast matching `src/renderer/common.wgsl`.
-- `src/audio/soundscape.ts` — Procedural pentatonic Web Audio + iOS `audioSession` + `'interrupted'` recovery + haptics.
+- `src/audio/soundscape.ts` — Procedural pentatonic Web Audio SFX, iOS `audioSession` (`'playback'` on / `'ambient'` + closed context when muted), `'interrupted'` recovery, orb plinks, haptics.
+- `src/audio/ambientMusic.ts` — Generative per-game ambient score (pad, drone, chimes) shaped by progress, twilight and victory.
+- `src/motion.ts` — Ambient motion clock/intensity (30 FPS cap, sheet throttle, drowsy sleep, Battery Saver & reduced-motion off-switch).
+- `src/games/bridges/orbAudio.ts` — Courier-orb kinematics mirrored from the Bridges shader; station arrival plinks.
 - `src/store.ts` — Multi-game `localStorage` persistence (`logic-hub-store-v1`), monotonic `noHints` completions, `activeRun`, outbox, `AuthState.onboarded`.
 - `src/backend.ts` — Mock/Cloudflare client (`LH-` sync codes, `/api/completions`, `/api/me/sync`, `/api/leaderboard?kind=progress|daily`).
 - `src/config.ts`, `src/clock.ts`, `src/i18n.ts`, `src/pwa.ts`, `src/errorReporter.ts`, `src/testBridge.ts`.
+- `src/ui/hubPreviews.ts` — Animated SVG previews & tab glyphs for the Hub carousel.
 - `src/ui/fx.ts`, `src/ui/hub.ts`, `src/ui/sheets.ts` — Lively Hub with name/avatar selector & SVG previews, Levels picker, Rules + Deduction Guidelines, 2-tab Leaderboards, Settings, Sync, Feedback, Complete sheet controllers.
 
 ## Backend — `workers/api/`

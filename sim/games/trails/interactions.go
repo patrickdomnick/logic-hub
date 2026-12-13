@@ -400,6 +400,11 @@ func (e *Engine) recomputeBoard(emitEvents bool) {
 	}
 
 	topo := analyzeLoops(n, &on)
+	var pathOrder [MaxEdges]float32
+	tracePathOrder(n, &on, &pathOrder)
+	for i := 0; i < eTotal; i++ {
+		e.Edges[i].LoopOrder = pathOrder[i]
+	}
 	allCluesOk := satClues == totalClues
 	allBeaconsOk := litBeacons == totalBeacons
 
@@ -413,7 +418,6 @@ func (e *Engine) recomputeBoard(emitEvents bool) {
 		e.AlertTimer = 0
 		for i := 0; i < eTotal; i++ {
 			e.Edges[i].OnVictory = on[i]
-			e.Edges[i].LoopOrder = topo.LoopOrder[i]
 		}
 		for i := 0; i < totalCells; i++ {
 			e.Cells[i].InsideVictory = topo.Inside[i]

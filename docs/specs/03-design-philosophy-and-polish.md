@@ -11,4 +11,4 @@ Every game built from this template should audit its feel against these core pri
 4. **Real-World Solar Link & Player Control**:
    - Sync lighting subtly to the player's local 24-hour clock by default, with a live manual override slider and Auto toggle in Settings.
 5. **Respect Battery & Attention**:
-   - True 0-FPS idle loop when springs settle; optional Battery Saver DPR cap; calm in-app update banner that never interrupts active gameplay.
+   - Calm ambient motion by default (30 FPS cap, eases to a still board after 4 min without input); Battery Saver / reduced motion restore the true 0-FPS idle loop and DPR cap; Sound Off never interrupts other apps' audio; calm in-app update banner that never interrupts active gameplay.

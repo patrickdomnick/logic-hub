@@ -34,6 +34,13 @@ struct SceneData {
 @group(0) @binding(0) var<uniform> uRender : RenderUniforms;
 @group(0) @binding(1) var<storage, read> scene : SceneData;
 
+// Courier orbs bouncing between connected stations (kinematics mirrored in src/motion.ts)
+const ORB_CELLS_PER_SEC : f32 = 1.15;
+
+fn orbPhase(edgeIdx : i32, lane : i32) -> f32 {
+  return fract(f32(edgeIdx) * 0.61803399 + f32(lane) * 0.5);
+}
+
 fn sdDigit(p : vec2<f32>, digit : i32) -> f32 {
   let w : f32 = 0.24;
   let h : f32 = 0.36;
@@ -142,6 +149,11 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
   let halfH     = scene.h7.y;
   let hovNode   = i32(floor(scene.h7.z + 0.5));
   let hovEdge   = i32(floor(scene.h7.w + 0.5));
+  let themeIdx  = i32(scene.h2.z + 0.5);
+  let satRatio  = scene.h6.w;
+  let motion    = clamp(uRender.motion, 0.0, 1.0);
+  let mTime     = uRender.timeSec;
+  var orbGlow   = vec3<f32>(0.0);
 
   let cSkyTop  = toLinear(scene.pal[0].rgb);
   let cFrame   = toLinear(scene.pal[1].rgb);
@@ -196,6 +208,9 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
       hitKind = 1;
     } else {
       hitAlbedo = evalStudioBackdrop(lp, ndc, halfW, halfH, cSkyTop, cFrame, cGold, cAccent, warmth, twilight);
+      let amb = evalAmbientBackdrop(lp, halfW, halfH, mTime, motion, satRatio, themeIdx, phase == 1, cGold, cAccent, warmth, twilight);
+      hitAlbedo *= amb.w;
+      hitEmissive += amb.rgb;
       hitRough = 0.68;
     }
 
@@ -365,6 +380,65 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
           hitEmissive += cCrimson * 0.65 * pScale;
         } else if (timer > 0.01) {
           hitEmissive += cCrimson * clamp(timer * 1.4, 0.0, 1.0) * 0.75;
+        }
+      }
+    }
+  }
+
+  // 3b. Courier orbs hopping along every built bridge lane (ambient motion only)
+  if (motion > 0.001) {
+    let orbR = cellSize * 0.062;
+    let orbCol = mix(mix(cAccent, cIvory, 0.35), mix(cGold, cIvory, 0.25), clamp(satRatio, 0.0, 1.0));
+    for (var i : i32 = 0; i < edgeCount; i = i + 1) {
+      let ed = scene.edges[i];
+      let cnt = i32(ed.info.x + 0.5);
+      if (cnt <= 0 || ed.info.y < 0.98) {
+        continue;
+      }
+      let a = ed.geom.xy;
+      let b = ed.geom.zw;
+      let isHoriz = abs(b.x - a.x) >= abs(b.y - a.y);
+      let isOverpassEdge = (i32(ed.info.w + 0.5) & 2) != 0;
+      let spanCells = max(length(b - a) / cellSize, 1.0);
+      let period = 2.0 * spanCells / ORB_CELLS_PER_SEC;
+      for (var lane : i32 = 0; lane < cnt; lane = lane + 1) {
+        var off : f32 = 0.0;
+        if (cnt == 2) {
+          off = select(laneOffset, -laneOffset, lane == 0);
+        }
+        let f = fract(mTime / period + orbPhase(i, lane));
+        let sLin = 1.0 - abs(2.0 * f - 1.0);
+        let s = sLin * sLin * (3.0 - 2.0 * sLin);
+        let hop = abs(sin(s * spanCells * PI)) * cellSize * 0.16;
+        let deckY = select(0.044, 0.062, isOverpassEdge && isHoriz);
+        var c2 = mix(a, b, s);
+        if (isHoriz) { c2.y = c2.y + off; } else { c2.x = c2.x + off; }
+        let c = vec3<f32>(c2.x, deckY + orbR + hop, c2.y);
+        let oc = ro - c;
+        let bq = dot(oc, rd);
+        let cq = dot(oc, oc) - orbR * orbR;
+        let disc = bq * bq - cq;
+        let along = max(-bq, 0.0);
+        let dRay = length(oc + rd * along);
+        if (dRay < orbR * 5.0) {
+          // Soft additive halo, occluded by nearer geometry
+          if (along < bestT + 0.02) {
+            let halo = exp(-pow(dRay / (orbR * 2.2), 2.0));
+            orbGlow += orbCol * halo * 0.55;
+          }
+          if (disc > 0.0) {
+            let tS = -bq - sqrt(disc);
+            if (tS > 0.0 && tS < bestT) {
+              bestT = tS;
+              let hp = ro + rd * tS;
+              hitN = normalize(hp - c);
+              hitKind = 6;
+              hitAlbedo = mix(orbCol, cIvory, 0.4);
+              hitRough = 0.12;
+              hitMetal = 0.10;
+              hitEmissive = orbCol * (0.9 + 0.5 * max(dot(hitN, -rd), 0.0));
+            }
+          }
         }
       }
     }
@@ -598,7 +672,7 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
   let direct = (hitAlbedo * diffWeight * NdotL * shadow + spec) * keyCol;
   let ambient = hitAlbedo * (fillCol * (0.55 + 0.45 * hitN.y) + bounce) * (0.45 + 0.55 * shadow);
 
-  var color = direct + ambient + hitEmissive;
+  var color = direct + ambient + hitEmissive + orbGlow * motion;
   let vig = 1.0 - dot(ndc * vec2<f32>(0.36, 0.26), ndc * vec2<f32>(0.36, 0.26));
   color *= clamp(vig, 0.74, 1.05);
   return finalizeColor(color);

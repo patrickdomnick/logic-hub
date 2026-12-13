@@ -78,7 +78,19 @@
           <div id="hub-hero-pillars" class="hub-hero-pillars"></div>
           <section id="hub-profile-panel" class="hub-profile-panel"></section>
 
-          <div id="hub-games-list" class="menu-stack hub-games-grid"></div>
+          <section class="hub-collection" aria-label="Puzzle collection">
+            <div class="hub-collection-head">
+              <span id="hub-collection-count" class="hub-collection-count">3 Puzzles</span>
+              <span class="hub-swipe-hint" data-i18n="menu.swipeHint">Swipe to explore</span>
+            </div>
+            <nav id="hub-game-tabs" class="hub-game-tabs" role="tablist"></nav>
+            <div class="hub-carousel">
+              <button id="btn-hub-prev" type="button" class="hub-nav-btn is-prev" aria-label="Previous puzzle" data-i18n-aria="menu.prevGame">‹</button>
+              <div id="hub-games-list" class="hub-carousel-track"></div>
+              <button id="btn-hub-next" type="button" class="hub-nav-btn is-next" aria-label="Next puzzle" data-i18n-aria="menu.nextGame">›</button>
+            </div>
+            <div id="hub-dots" class="hub-dots" aria-hidden="true"></div>
+          </section>
 
           <div id="menu-install-card" class="install-card" hidden>
             <p id="menu-install-hint" class="sheet-muted"></p>
@@ -149,17 +161,23 @@
               <button id="btn-toggle-theme" type="button" class="pill-btn"><span id="val-theme">Jewel Atelier</span></button>
             </div>
             <div class="setting-row">
-              <span data-i18n="settings.audio">Soundscape</span>
+              <span data-i18n="settings.audio">Sound</span>
               <button id="btn-toggle-audio" type="button" class="pill-btn"><span id="val-audio">On</span></button>
             </div>
+            <div class="setting-row">
+              <span data-i18n="settings.music">Ambient Music</span>
+              <button id="btn-toggle-music" type="button" class="pill-btn"><span id="val-music">On</span></button>
+            </div>
+            <p class="sheet-muted setting-note" data-i18n="settings.audioNote">Sound off never interrupts Spotify, podcasts or other apps.</p>
             <div class="setting-row">
               <span data-i18n="settings.haptics">Haptics</span>
               <button id="btn-toggle-haptics" type="button" class="pill-btn"><span id="val-haptics">On</span></button>
             </div>
             <div class="setting-row">
-              <span data-i18n="settings.battery">Battery Saver (DPR cap)</span>
+              <span data-i18n="settings.battery">Battery Saver (still scenes)</span>
               <button id="btn-toggle-battery" type="button" class="pill-btn"><span id="val-battery">Off</span></button>
             </div>
+            <p class="sheet-muted setting-note" data-i18n="settings.batteryNote">Battery Saver pauses ambient motion and caps resolution for a true 0-FPS idle board.</p>
             <div class="setting-row">
               <span data-i18n="settings.autoCrossout">Auto-Crossout Invalid Tiles</span>
               <button id="btn-toggle-auto-crossout" type="button" class="pill-btn"><span id="val-auto-crossout">On</span></button>

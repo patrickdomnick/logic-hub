@@ -139,9 +139,12 @@ const EN_TRANSLATIONS = {
 
   'settings.title': 'Settings',
   'settings.theme': 'Material Palette',
-  'settings.audio': 'Soundscape',
+  'settings.audio': 'Sound',
+  'settings.music': 'Ambient Music',
   'settings.haptics': 'Haptics',
-  'settings.battery': 'Battery Saver (DPR cap)',
+  'settings.battery': 'Battery Saver (still scenes)',
+  'settings.audioNote': 'Sound off never interrupts Spotify, podcasts or other apps.',
+  'settings.batteryNote': 'Battery Saver pauses ambient motion and caps resolution for a true 0-FPS idle board.',
   'settings.autoCrossout': 'Auto-Crossout Invalid Tiles',
   'settings.solarAuto': '24h Solar Clock Sync',
   'settings.solarHour': 'Solar Hour ({hour}:00)',
@@ -169,6 +172,12 @@ const EN_TRANSLATIONS = {
   'menu.controlsLabel': 'Controls',
   'menu.progressLabel': 'Progress',
   'menu.progressCount': '{solved} / {total} solved · {tier}',
+  'menu.collection': '{count} Puzzles',
+  'menu.swipeHint': 'Swipe to explore',
+  'menu.nowPlaying': 'Now Playing',
+  'menu.howItPlays': 'How it plays',
+  'menu.prevGame': 'Previous puzzle',
+  'menu.nextGame': 'Next puzzle',
 
   'game.bridges.genre': 'Network Deduction · Hashi',
   'game.bridges.summaryGoal': 'Connect every island into one single graph matching each island peg count.',
@@ -269,6 +278,10 @@ export function hydrateI18n(root: ParentNode = document): void {
   root.querySelectorAll<HTMLElement>('[data-i18n]').forEach((node) => {
     const key = node.dataset.i18n as TranslationKey | undefined;
     if (key) node.textContent = t(key);
+  });
+  root.querySelectorAll<HTMLElement>('[data-i18n-aria]').forEach((node) => {
+    const key = node.dataset.i18nAria as TranslationKey | undefined;
+    if (key) node.setAttribute('aria-label', t(key));
   });
   root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-i18n-placeholder]').forEach((node) => {
     const key = node.dataset.i18nPlaceholder as TranslationKey | undefined;

@@ -41,6 +41,8 @@ export interface AuthState {
 
 export interface SettingsState {
   muted: boolean;
+  /** Generative ambient score (only audible while sound is on). */
+  musicEnabled: boolean;
   hapticsEnabled: boolean;
   batterySaver: boolean;
   solarAuto: boolean;
@@ -81,6 +83,7 @@ export function createDefaultStore(): AppStore {
     },
     settings: {
       muted: false,
+      musicEnabled: true,
       hapticsEnabled: true,
       batterySaver: false,
       solarAuto: true,
@@ -165,6 +168,7 @@ export function migrateStore(raw: unknown): AppStore {
       ...base.settings,
       ...obj.settings,
       autoCrossout: typeof obj.settings.autoCrossout === 'boolean' ? obj.settings.autoCrossout : true,
+      musicEnabled: typeof obj.settings.musicEnabled === 'boolean' ? obj.settings.musicEnabled : true,
     };
   }
   const rawAuth = obj.auth && typeof obj.auth === 'object' ? (obj.auth as Partial<AuthState>) : null;

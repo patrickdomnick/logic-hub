@@ -264,3 +264,88 @@ func analyzeLoops(n int, on *[MaxEdges]bool) loopAnalysis {
 
 	return res
 }
+
+// Trail path packing for the ambient light pulse (decoded in src/games/trails/shader.wgsl):
+//
+//	value = dir * ((len*2 + closed)*TrailPathStride + step + 1)
+//
+// dir = +1 when the path flows VertA -> VertB, -1 otherwise; 0 = not part of a trail.
+const TrailPathStride = 128
+
+// walkTrail follows a degree<=2 trail component starting at startE entered from startV.
+// It marks visited edges and, when assign is true, writes the packed path code. Zero heap allocations.
+func walkTrail(n int, on *[MaxEdges]bool, visited *[MaxEdges]bool, startE, startV int, assign bool, length, closed int, out *[MaxEdges]float32) (int, int) {
+	stride := n + 1
+	curE := startE
+	curV := startV
+	steps := 0
+	for curE >= 0 && !visited[curE] {
+		visited[curE] = true
+		a, b := edgeVerts(n, curE)
+		dir := float32(1)
+		nextV := b
+		if curV == b {
+			dir = -1
+			nextV = a
+		}
+		if assign {
+			out[curE] = dir * float32((length*2+closed)*TrailPathStride+steps+1)
+		}
+		steps++
+		inc, incCnt := vertEdges(n, nextV/stride, nextV%stride)
+		nextE := -1
+		for k := 0; k < incCnt; k++ {
+			cand := inc[k]
+			if on[cand] && !visited[cand] {
+				nextE = cand
+				break
+			}
+		}
+		curE = nextE
+		curV = nextV
+	}
+	return steps, curV
+}
+
+// tracePathOrder assigns every active trail edge its direction and step along its
+// component (open paths start at their lowest-index endpoint, loops at their lowest edge).
+func tracePathOrder(n int, on *[MaxEdges]bool, out *[MaxEdges]float32) {
+	eTotal := edgeCountFor(n)
+	var deg [MaxVerts]int
+	for e := 0; e < MaxEdges; e++ {
+		out[e] = 0
+	}
+	for e := 0; e < eTotal; e++ {
+		if on[e] {
+			a, b := edgeVerts(n, e)
+			deg[a]++
+			deg[b]++
+		}
+	}
+	var visited [MaxEdges]bool
+	for pass := 0; pass < 2; pass++ {
+		for e := 0; e < eTotal; e++ {
+			if !on[e] || visited[e] {
+				continue
+			}
+			a, b := edgeVerts(n, e)
+			startV := a
+			if pass == 0 {
+				if deg[a] == 1 {
+					startV = a
+				} else if deg[b] == 1 {
+					startV = b
+				} else {
+					continue
+				}
+			}
+			probe := visited
+			length, endV := walkTrail(n, on, &probe, e, startV, false, 0, 0, out)
+			closed := 0
+			if pass == 1 && endV == startV && length >= 4 {
+				closed = 1
+			}
+			walkTrail(n, on, &visited, e, startV, true, length, closed, out)
+		}
+	}
+}

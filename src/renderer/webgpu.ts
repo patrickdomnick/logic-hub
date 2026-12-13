@@ -274,16 +274,24 @@ export class WebGPURaytracer {
     this.isIdleThrottled = throttled;
   }
 
-  render(sceneView: Float32Array, elapsedSec: number): void {
+  /**
+   * @param motionClockSec ambient motion clock (frozen while motion is off)
+   * @param motionLevel ambient motion intensity 0..1 (0 = still scene)
+   */
+  render(sceneView: Float32Array, motionClockSec: number, motionLevel = 0): void {
     if (this.deviceLost) {
       void this.recoverLostDevice();
+      return;
+    }
+    if (sceneView.byteLength > this.sceneStorageBuffer.size) {
+      // A game switch is mid-flight: never write past the active scene buffer.
       return;
     }
     const t0 = performance.now();
     this.renderUniformData[0] = this.width;
     this.renderUniformData[1] = this.height;
-    this.renderUniformData[2] = elapsedSec;
-    this.renderUniformData[3] = 0;
+    this.renderUniformData[2] = motionClockSec;
+    this.renderUniformData[3] = motionLevel;
 
     this.device.queue.writeBuffer(this.renderUniformBuffer, 0, this.renderUniformData);
     this.device.queue.writeBuffer(
