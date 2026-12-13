@@ -71,8 +71,8 @@ Inspired by *Wanderwege* (Slitherlink) with a **sawtooth (zig-zag) difficulty cu
   1. Draw a single closed loop along grid borders without crossings or 3-way branches.
   2. Every numbered cell (`1`, `2`, `3` — zero numeric `0` clues) must be touched by the loop on that exact number of sides.
   3. **3 Spatial Mechanics**:
-     - **Blocked Squares**: Raised dark basalt monolith cells with `×` crowns sealing off all 4 surrounding borders (`0`-edge cutouts without `0` digits).
-     - **Blocked Borders**: Raised dark obsidian barrier beams sealing individual grid borders.
+     - **Blocked Squares**: Full-bleed stepped basalt monoliths with forged-copper perimeter flanges, corner bolts, high-contrast carved `×` capstones, and dark sealed border seams visually locking off all 4 surrounding edges (`0`-edge cutouts without `0` digits).
+     - **Blocked Borders**: Raised dark obsidian wall beams with diagonal forged-copper barrier bands and end-caps sealing individual grid borders.
      - **Corner Beacons** (debuting at Tier 2 `4×4`): Faceted glowing vertex lantern posts that the loop must pass through.
 - **Sawtooth 4-Tier Progression (`3×3 → 6×6`) & 101+ Endless / Daily**:
   - **Tier 1 (Levels 1–25 · `3×3`)**: Lv 1–9 Guided (`Blocked Squares + Blocked Borders`) → Lv 10–17 Light Barriers (`Blocked Borders`) → Lv 18–25 **Pure `3×3` Classic**.
@@ -80,8 +80,9 @@ Inspired by *Wanderwege* (Slitherlink) with a **sawtooth (zig-zag) difficulty cu
   - **Tier 3 (Levels 51–75 · `5×5`)**: Lv 51–59 Guided (`Blocked Squares + Blocked Borders`) → Lv 60–67 `Blocked Borders + Corner Beacons` → Lv 68–75 **Pure `5×5` Classic**.
   - **Tier 4 (Levels 76–100 · `6×6`)**: Lv 76–84 Guided (`Blocked Squares + Blocked Borders`) → Lv 85–92 `Blocked Borders + Corner Beacons` → Lv 93–100 **Pure `6×6` Classic**.
   - **Levels 101+ & Daily**: Deterministic rotation across `5×5–6×6` Pure Classic and Barriers/Beacons.
-- **Controls, Guardrails & Visual-Only Solver Hints**:
-  - **1-Tap & Fluid Drag**: Single tap toggles `Empty ↔ Trail` (or clears `Manual × → Empty`); dragging along borders smoothly traces or erases a continuous trail in 1 Undo step; `260ms` long-press/drag or right-click toggles manual `×` marks.
+- **Controls, Tactile Feedback, Guardrails & Visual-Only Solver Hints**:
+  - **1-Tap & Precision Mobile Drag**: Single tap toggles `Empty ↔ Trail` (or clears `Manual × → Empty`); dragging along borders uses coalesced pointer samples, vertex-anchored directional snapping, and segment interpolation to trace or erase continuous lines around corners accurately in 1 Undo step; `260ms` long-press/drag or right-click toggles manual `×` marks.
+  - **Rewarding Visual Clarity**: Sculpted luminous trail rails with snap-in pop/shimmer, soft floor bounce-underglow, bright gold-ivory open endpoint caps, crisp vertex sockets, and celebratory clue-satisfaction ripples (`0.55s`) that settle cleanly to 0-FPS idle.
   - **Auto-Crossout** (default **On**, toggleable in Settings) subtly dots unblocked edges ruled out by satisfied clues or degree-2 corners without overwriting manual `×`.
   - **Live Guardrails**: Hard-block physical barriers, 3-way vertex branches, and over-filled clues; soft-warn on split/premature closed loops or missed Corner Beacons.
   - Zero-guessing deductive solver (`DeduceSolve` + `CountSolutions == 1`) backs all 100 curated boards and **visual-only Hints** (`hintKeys: {}`): golden glowing edge rail for forced trail additions or crimson highlight on wrong trails to remove, decaying smoothly back to 0-FPS idle.

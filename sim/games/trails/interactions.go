@@ -1,6 +1,10 @@
 package trails
 
-import "logic-hub/sim/core"
+import (
+	"math"
+
+	"logic-hub/sim/core"
+)
 
 func (e *Engine) cellAtWorld(wx, wz float32) int {
 	if e.GridN <= 0 || e.CellSize <= 0 {
@@ -19,13 +23,70 @@ func (e *Engine) cellAtWorld(wx, wz float32) int {
 	return r*e.GridN + c
 }
 
+func (e *Engine) vertAtWorld(wx, wz, maxDist float32) int {
+	if e.GridN <= 0 || e.CellSize <= 0 {
+		return -1
+	}
+	vTotal := vertCountFor(e.GridN)
+	best := -1
+	bestD2 := maxDist * maxDist
+	for v := 0; v < vTotal; v++ {
+		dx := wx - e.Verts[v].WorldX
+		dz := wz - e.Verts[v].WorldZ
+		d2 := dx*dx + dz*dz
+		if d2 <= bestD2 {
+			bestD2 = d2
+			best = v
+		}
+	}
+	return best
+}
+
+func (e *Engine) edgeIncidentAligned(vertIdx int, dx, dz float32) int {
+	if vertIdx < 0 || vertIdx >= vertCountFor(e.GridN) {
+		return -1
+	}
+	lenSq := dx*dx + dz*dz
+	if lenSq < 1e-6 {
+		return -1
+	}
+	invLen := float32(1.0 / math.Sqrt(float64(lenSq)))
+	ux, uz := dx*invLen, dz*invLen
+	vt := e.Verts[vertIdx]
+	eTotal := edgeCountFor(e.GridN)
+	best := -1
+	bestDot := float32(0.55)
+	for i := 0; i < eTotal; i++ {
+		ed := e.Edges[i]
+		if ed.Kind != EdgeNormal {
+			continue
+		}
+		if ed.VertA != vertIdx && ed.VertB != vertIdx {
+			continue
+		}
+		ex := ed.MidX - vt.WorldX
+		ez := ed.MidZ - vt.WorldZ
+		eLenSq := ex*ex + ez*ez
+		if eLenSq < 1e-6 {
+			continue
+		}
+		eInv := float32(1.0 / math.Sqrt(float64(eLenSq)))
+		dot := ux*(ex*eInv) + uz*(ez*eInv)
+		if dot > bestDot {
+			bestDot = dot
+			best = i
+		}
+	}
+	return best
+}
+
 func (e *Engine) edgeAtWorld(wx, wz float32) int {
 	if e.GridN <= 0 || e.CellSize <= 0 {
 		return -1
 	}
 	cs := e.CellSize
-	perpLim := cs * 0.40
-	alongLim := cs * 0.58
+	perpLim := cs * 0.42
+	alongLim := cs * 0.56
 	eTotal := edgeCountFor(e.GridN)
 	best := -1
 	bestScore := float32(1e9)
@@ -52,6 +113,81 @@ func (e *Engine) edgeAtWorld(wx, wz float32) int {
 			continue
 		}
 		score := perp*perp + along*along*0.18
+		if score < bestScore {
+			bestScore = score
+			best = i
+		}
+	}
+	return best
+}
+
+// edgeAtWorldForDrag selects the intended edge while tracing a line, weighting
+// pointer motion direction and vertex adjacency so fast mobile drags turn corners
+// accurately without grabbing stray perpendicular spurs near vertices.
+func (e *Engine) edgeAtWorldForDrag(wx, wz, mvx, mvz float32, prevEdge int, perpLim, alongLim float32) int {
+	if e.GridN <= 0 || e.CellSize <= 0 {
+		return -1
+	}
+	cs := e.CellSize
+	moveLenSq := mvx*mvx + mvz*mvz
+	hasDir := moveLenSq > (cs*0.02)*(cs*0.02)
+	var mux, muz float32
+	if hasDir {
+		invM := float32(1.0 / math.Sqrt(float64(moveLenSq)))
+		mux = mvx * invM
+		muz = mvz * invM
+	}
+
+	prevVA, prevVB := -1, -1
+	if prevEdge >= 0 && prevEdge < edgeCountFor(e.GridN) {
+		prevVA = e.Edges[prevEdge].VertA
+		prevVB = e.Edges[prevEdge].VertB
+	}
+
+	eTotal := edgeCountFor(e.GridN)
+	best := -1
+	bestScore := float32(1e9)
+
+	for i := 0; i < eTotal; i++ {
+		ed := e.Edges[i]
+		if ed.Kind != EdgeNormal {
+			continue
+		}
+		dx := wx - ed.MidX
+		dz := wz - ed.MidZ
+		var perp, along, align float32
+		if ed.IsVertical {
+			perp = dx
+			along = dz
+			align = muz
+		} else {
+			perp = dz
+			along = dx
+			align = mux
+		}
+		if perp < 0 {
+			perp = -perp
+		}
+		if along < 0 {
+			along = -along
+		}
+		if align < 0 {
+			align = -align
+		}
+		if perp > perpLim || along > alongLim {
+			continue
+		}
+		// Avoid accidental perpendicular spurs when gliding straight past a vertex.
+		if hasDir && along > cs*0.33 && align < 0.35 && perp > cs*0.13 {
+			continue
+		}
+		score := perp*perp + along*along*0.22
+		if hasDir {
+			score *= 1.32 - 0.62*align
+		}
+		if prevEdge >= 0 && i != prevEdge && (ed.VertA == prevVA || ed.VertA == prevVB || ed.VertB == prevVA || ed.VertB == prevVB) {
+			score *= 0.78
+		}
 		if score < bestScore {
 			bestScore = score
 			best = i
@@ -206,6 +342,7 @@ func (e *Engine) recomputeBoard(emitEvents bool) {
 				satClues++
 				if emitEvents && !prevCellSat[i] {
 					newlySatisfied = true
+					e.Cells[i].SatFlashTimer = 0.55
 				}
 			}
 		}
@@ -467,33 +604,46 @@ func (e *Engine) BeginDrag(wx, wz float32) int {
 		return -1
 	}
 	idx := e.edgeAtWorld(wx, wz)
-	if idx < 0 {
+	anchorVert := e.vertAtWorld(wx, wz, e.CellSize*0.24)
+	if idx < 0 && anchorVert < 0 {
 		return -1
 	}
 	e.DragActive = true
 	e.DragStartEdge = idx
 	e.DragLastEdge = idx
+	e.DragAnchorVert = anchorVert
 	e.DragStartX = wx
 	e.DragStartZ = wz
+	e.DragPrevX = wx
+	e.DragPrevZ = wz
 	e.DragTracing = false
 	e.DragHolding = false
 	e.DragPushedUndo = false
-	if e.Edges[idx].State == EdgeTrail {
-		e.DragPaintState = EdgeEmpty
+	if idx >= 0 && anchorVert < 0 {
+		e.DragHasPaintState = true
+		if e.Edges[idx].State == EdgeTrail {
+			e.DragPaintState = EdgeEmpty
+		} else {
+			e.DragPaintState = EdgeTrail
+		}
 	} else {
+		e.DragHasPaintState = false
 		e.DragPaintState = EdgeTrail
 	}
-	if e.Edges[idx].State == EdgeManualCross {
+	if idx >= 0 && e.Edges[idx].State == EdgeManualCross {
 		e.DragHoldState = EdgeEmpty
 	} else {
 		e.DragHoldState = EdgeManualCross
 	}
-	return idx
+	if idx >= 0 {
+		return idx
+	}
+	return 0
 }
 
 // HoldDrag activates long-press manual × marker painting on the pressed edge.
 func (e *Engine) HoldDrag() bool {
-	if !e.DragActive || e.Phase != core.PhasePlaying || e.DragTracing || e.DragHolding {
+	if !e.DragActive || e.Phase != core.PhasePlaying || e.DragTracing || e.DragHolding || e.DragStartEdge < 0 {
 		return false
 	}
 	e.DragHolding = true
@@ -521,12 +671,19 @@ func (e *Engine) UpdateDrag(wx, wz float32) int {
 	if !e.DragActive || e.Phase != core.PhasePlaying {
 		return -1
 	}
-	cur := e.edgeAtWorld(wx, wz)
+	cs := e.CellSize
+	prevX, prevZ := e.DragPrevX, e.DragPrevZ
+	stepDx, stepDz := wx-prevX, wz-prevZ
+	stepDist := float32(math.Sqrt(float64(stepDx*stepDx + stepDz*stepDz)))
+	e.DragPrevX = wx
+	e.DragPrevZ = wz
+
 	dx := wx - e.DragStartX
 	dz := wz - e.DragStartZ
-	movedFar := dx*dx+dz*dz > (0.18*e.CellSize)*(0.18*e.CellSize)
+	movedFar := dx*dx+dz*dz > (0.13*cs)*(0.13*cs)
 
 	if e.DragHolding {
+		cur := e.edgeAtWorld(wx, wz)
 		if cur < 0 || cur == e.DragLastEdge {
 			return -1
 		}
@@ -541,45 +698,83 @@ func (e *Engine) UpdateDrag(wx, wz float32) int {
 		return -1
 	}
 
-	if !e.DragTracing {
+	changed := false
+	lastPainted := -1
+
+	// If drag began near a vertex, wait for a clear directional pull and snap to the aligned incident edge.
+	if !e.DragTracing && e.DragAnchorVert >= 0 {
+		vt := e.Verts[e.DragAnchorVert]
+		vdx, vdz := wx-vt.WorldX, wz-vt.WorldZ
+		if vdx*vdx+vdz*vdz < (0.20*cs)*(0.20*cs) && !movedFar {
+			return -1
+		}
+		chosen := e.edgeIncidentAligned(e.DragAnchorVert, vdx, vdz)
+		if chosen < 0 {
+			chosen = e.edgeAtWorldForDrag(wx, wz, stepDx, stepDz, -1, cs*0.36, cs*0.52)
+		}
+		if chosen < 0 {
+			return -1
+		}
+		e.DragAnchorVert = -1
+		e.DragTracing = true
+		if !e.DragHasPaintState {
+			e.DragHasPaintState = true
+			if e.Edges[chosen].State == EdgeTrail {
+				e.DragPaintState = EdgeEmpty
+			} else {
+				e.DragPaintState = EdgeTrail
+			}
+		}
+		e.DragLastEdge = chosen
+		if e.applyDragPaint(chosen, e.DragPaintState, false) {
+			changed = true
+			lastPainted = chosen
+		}
+	} else if !e.DragTracing {
+		cur := e.edgeAtWorldForDrag(wx, wz, stepDx, stepDz, e.DragStartEdge, cs*0.36, cs*0.52)
 		if !movedFar && (cur < 0 || cur == e.DragLastEdge) {
 			return -1
 		}
 		e.DragTracing = true
-		changed := false
-		if e.applyDragPaint(e.DragStartEdge, e.DragPaintState, false) {
+		if e.DragStartEdge >= 0 && e.applyDragPaint(e.DragStartEdge, e.DragPaintState, false) {
 			changed = true
+			lastPainted = e.DragStartEdge
 		}
-		if cur >= 0 && cur != e.DragStartEdge {
+	}
+
+	// Trace continuously along the pointer segment so fast mobile strokes never skip edges.
+	if e.DragTracing {
+		if stepDist > cs*0.22 && stepDist <= cs*1.75 {
+			steps := int(stepDist/(cs*0.20)) + 1
+			if steps > 8 {
+				steps = 8
+			}
+			for s := 1; s < steps; s++ {
+				t := float32(s) / float32(steps)
+				sx := prevX + stepDx*t
+				sz := prevZ + stepDz*t
+				midEdge := e.edgeAtWorldForDrag(sx, sz, stepDx, stepDz, e.DragLastEdge, cs*0.24, cs*0.44)
+				if midEdge >= 0 && midEdge != e.DragLastEdge {
+					e.DragLastEdge = midEdge
+					if e.applyDragPaint(midEdge, e.DragPaintState, false) {
+						changed = true
+						lastPainted = midEdge
+					}
+				}
+			}
+		}
+
+		cur := e.edgeAtWorldForDrag(wx, wz, stepDx, stepDz, e.DragLastEdge, cs*0.36, cs*0.52)
+		if cur >= 0 && cur != e.DragLastEdge {
 			e.DragLastEdge = cur
 			if e.applyDragPaint(cur, e.DragPaintState, false) {
 				changed = true
+				lastPainted = cur
 			}
 		}
-		if changed {
-			e.AlertKind = AlertNone
-			e.AlertTimer = 0
-			if e.DragPaintState == EdgeTrail {
-				e.PrimaryEvents++
-			} else {
-				e.RemoveEvents++
-			}
-			e.recomputeBoard(true)
-			e.Settled = false
-			e.syncBuffers()
-			if cur >= 0 {
-				return cur
-			}
-			return e.DragStartEdge
-		}
-		return -1
 	}
 
-	if cur < 0 || cur == e.DragLastEdge {
-		return -1
-	}
-	e.DragLastEdge = cur
-	if e.applyDragPaint(cur, e.DragPaintState, false) {
+	if changed {
 		e.AlertKind = AlertNone
 		e.AlertTimer = 0
 		if e.DragPaintState == EdgeTrail {
@@ -590,7 +785,7 @@ func (e *Engine) UpdateDrag(wx, wz float32) int {
 		e.recomputeBoard(true)
 		e.Settled = false
 		e.syncBuffers()
-		return cur
+		return lastPainted
 	}
 	return -1
 }
@@ -608,12 +803,19 @@ func (e *Engine) EndDrag(wx, wz float32) bool {
 	e.DragActive = false
 	e.DragStartEdge = -1
 	e.DragLastEdge = -1
+	e.DragAnchorVert = -1
 	e.DragTracing = false
 	e.DragHolding = false
+	e.DragHasPaintState = false
 	e.DragPushedUndo = false
 	if !wasTracing && !wasHolding {
-		return e.ToggleEdgeTrail(startEdge)
+		if startEdge >= 0 {
+			return e.ToggleEdgeTrail(startEdge)
+		}
+		return false
 	}
+	e.Settled = !e.isAnimating()
+	e.syncBuffers()
 	return pushed
 }
 

@@ -95,11 +95,16 @@ func (e *Engine) syncBuffers() {
 		if e.Phase == core.PhaseComplete && cl.InsideVictory {
 			flags |= CellFlagInsideVictory
 		}
+		flashOut := cl.FlashTimer
+		if cl.SatFlashTimer > 0 && cl.FlashTimer <= 0 {
+			flags |= CellFlagSatFlash
+			flashOut = cl.SatFlashTimer
+		}
 
 		e.Scene[off+0] = float32(cl.Clue)
 		e.Scene[off+1] = float32(cl.Kind)
 		e.Scene[off+2] = float32(flags)
-		e.Scene[off+3] = cl.FlashTimer
+		e.Scene[off+3] = flashOut
 
 		e.NodeTelemetry[toff+0] = float32(cl.Col)
 		e.NodeTelemetry[toff+1] = float32(cl.Row)
@@ -153,7 +158,7 @@ func (e *Engine) syncBuffers() {
 		if ed.AutoCross {
 			eflags |= EdgeFlagAutoCross
 		}
-		if i == e.HoveredEdge {
+		if i == e.HoveredEdge || (e.DragActive && e.DragTracing && i == e.DragLastEdge) {
 			eflags |= EdgeFlagHovered
 		}
 		if ed.FlashTimer > 0 && i != e.HintEdge {

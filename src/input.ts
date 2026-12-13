@@ -85,11 +85,24 @@ export function attachGameInputHandlers(deps: InputHandlersDeps): void {
     const sim = deps.getSim();
 
     if (dragPointerId === e.pointerId && draggingNode) {
-      if (holdTimer !== null && Math.hypot(e.clientX - downClientX, e.clientY - downClientY) >= 10) {
+      if (holdTimer !== null && Math.hypot(e.clientX - downClientX, e.clientY - downClientY) >= 7) {
         clearHoldTimer();
       }
-      const isHoldGame = deps.getActiveGameId() === 'chambers' || deps.getActiveGameId() === 'trails';
-      if (sim.updateDrag(hit.wx, hit.wz) >= 0) {
+      const gameId = deps.getActiveGameId();
+      const isHoldGame = gameId === 'chambers' || gameId === 'trails';
+      const samples =
+        gameId === 'trails' && typeof e.getCoalescedEvents === 'function'
+          ? e.getCoalescedEvents()
+          : [];
+      const events = samples.length > 0 ? samples : [e];
+      let updated = false;
+      for (const sample of events) {
+        const sHit = sample === e ? hit : pointerToWorld(sample.clientX, sample.clientY);
+        if (sHit && sim.updateDrag(sHit.wx, sHit.wz) >= 0) {
+          updated = true;
+        }
+      }
+      if (updated) {
         clearHoldTimer();
         const snap = deps.runSimStep(0);
         deps.persistActiveRun(snap);

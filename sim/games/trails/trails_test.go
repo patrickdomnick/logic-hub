@@ -277,3 +277,76 @@ func TestZeroAllocStep(t *testing.T) {
 		t.Fatalf("Expected 0 allocations in Engine.Step, got %v", allocs)
 	}
 }
+
+func TestVertexAnchorDragAndClueSatisfactionFlash(t *testing.T) {
+	var eng Engine
+	eng.Reset()
+	eTotal := edgeCountFor(eng.GridN)
+
+	// Find a solution edge and start dragging directly on one of its endpoints (vertex).
+	target := -1
+	for i := 0; i < eTotal; i++ {
+		if eng.Edges[i].Kind == EdgeNormal && eng.Solution[i] {
+			target = i
+			break
+		}
+	}
+	if target < 0 {
+		t.Fatalf("No solution edge found")
+	}
+	ed := eng.Edges[target]
+	va := eng.Verts[ed.VertA]
+	if eng.BeginDrag(va.WorldX, va.WorldZ) < 0 {
+		t.Fatalf("Expected BeginDrag on vertex to succeed")
+	}
+	// Pull along the target edge toward its midpoint.
+	if eng.UpdateDrag(ed.MidX, ed.MidZ) != target {
+		t.Fatalf("Expected vertex-anchored drag to snap to edge %d", target)
+	}
+	eng.EndDrag(ed.MidX, ed.MidZ)
+	if eng.Edges[target].State != EdgeTrail {
+		t.Fatalf("Expected target edge %d to be EdgeTrail", target)
+	}
+	// Ensure no stray perpendicular edge was painted.
+	if eng.ActiveTrails != 1 {
+		t.Fatalf("Expected exactly 1 trail painted from vertex drag, got %d", eng.ActiveTrails)
+	}
+
+	// Dragging again from the same vertex along the same edge should erase it.
+	eng.BeginDrag(va.WorldX, va.WorldZ)
+	eng.UpdateDrag(ed.MidX, ed.MidZ)
+	eng.EndDrag(ed.MidX, ed.MidZ)
+	if eng.Edges[target].State != EdgeEmpty {
+		t.Fatalf("Expected second vertex drag over trail to erase edge %d", target)
+	}
+
+	// Satisfying a clue cell should trigger SatFlashTimer and settle cleanly back to 0.
+	eng.RestartLevel()
+	totalCells := eng.GridN * eng.GridN
+	satCell := -1
+	for c := 0; c < totalCells; c++ {
+		if eng.Cells[c].Clue > 0 {
+			satCell = c
+			break
+		}
+	}
+	if satCell >= 0 {
+		r, c := satCell/eng.GridN, satCell%eng.GridN
+		ce := cellEdges(eng.GridN, r, c)
+		for _, ei := range ce {
+			if eng.Solution[ei] {
+				eng.ToggleEdgeTrail(ei)
+			}
+		}
+		if eng.Cells[satCell].SatFlashTimer <= 0 {
+			t.Fatalf("Expected SatFlashTimer > 0 upon satisfying clue cell %d", satCell)
+		}
+		for tick := 0; tick < 60; tick++ {
+			eng.Step(1.0 / 60.0)
+		}
+		if eng.Cells[satCell].SatFlashTimer != 0 || !eng.Settled {
+			t.Fatalf("Expected SatFlashTimer to settle to 0, got %v (settled=%v)", eng.Cells[satCell].SatFlashTimer, eng.Settled)
+		}
+	}
+}
+

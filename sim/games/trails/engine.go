@@ -50,16 +50,20 @@ type Engine struct {
 	AlertKind  int
 	AlertTimer float32
 
-	DragActive     bool
-	DragStartEdge  int
-	DragLastEdge   int
-	DragStartX     float32
-	DragStartZ     float32
-	DragTracing    bool
-	DragHolding    bool
-	DragPaintState int
-	DragHoldState  int
-	DragPushedUndo bool
+	DragActive        bool
+	DragStartEdge     int
+	DragLastEdge      int
+	DragAnchorVert    int
+	DragStartX        float32
+	DragStartZ        float32
+	DragPrevX         float32
+	DragPrevZ         float32
+	DragTracing       bool
+	DragHolding       bool
+	DragPaintState    int
+	DragHoldState     int
+	DragHasPaintState bool
+	DragPushedUndo    bool
 
 	// Monotonic audio counters (slots 16..23)
 	PrimaryEvents   int
@@ -159,8 +163,10 @@ func (e *Engine) applyGenerated(gen *BoardGen) {
 	e.DragActive = false
 	e.DragStartEdge = -1
 	e.DragLastEdge = -1
+	e.DragAnchorVert = -1
 	e.DragTracing = false
 	e.DragHolding = false
+	e.DragHasPaintState = false
 	e.DragPushedUndo = false
 
 	totalCells := n * n
@@ -243,6 +249,7 @@ func (e *Engine) RestartLevel() {
 	for i := 0; i < totalCells; i++ {
 		e.Cells[i].InsideVictory = false
 		e.Cells[i].FlashTimer = 0
+		e.Cells[i].SatFlashTimer = 0
 	}
 	vTotal := vertCountFor(e.GridN)
 	for i := 0; i < vTotal; i++ {
@@ -262,8 +269,10 @@ func (e *Engine) RestartLevel() {
 	e.DragActive = false
 	e.DragStartEdge = -1
 	e.DragLastEdge = -1
+	e.DragAnchorVert = -1
 	e.DragTracing = false
 	e.DragHolding = false
+	e.DragHasPaintState = false
 	e.DragPushedUndo = false
 
 	e.recomputeBoard(false)
@@ -291,8 +300,8 @@ func (e *Engine) SetTimeOfDayHours(hours float32) {
 }
 
 func (e *Engine) edgeTargetLift(i int) float32 {
-	if (i == e.HoveredEdge && e.Edges[i].State == EdgeTrail) || (i == e.HintEdge && e.HintPulseTimer > 0) {
-		return 0.012
+	if (i == e.HoveredEdge && e.Edges[i].State == EdgeTrail) || (e.DragActive && i == e.DragLastEdge && e.Edges[i].State == EdgeTrail) || (i == e.HintEdge && e.HintPulseTimer > 0) {
+		return 0.014
 	}
 	return 0
 }
@@ -306,7 +315,7 @@ func (e *Engine) isAnimating() bool {
 	}
 	totalCells := e.GridN * e.GridN
 	for i := 0; i < totalCells; i++ {
-		if e.Cells[i].FlashTimer > 0 {
+		if e.Cells[i].FlashTimer > 0 || e.Cells[i].SatFlashTimer > 0 {
 			return true
 		}
 	}
@@ -368,6 +377,12 @@ func (e *Engine) Step(dt float32) {
 			e.Cells[i].FlashTimer -= dt
 			if e.Cells[i].FlashTimer < 0 {
 				e.Cells[i].FlashTimer = 0
+			}
+		}
+		if e.Cells[i].SatFlashTimer > 0 {
+			e.Cells[i].SatFlashTimer -= dt
+			if e.Cells[i].SatFlashTimer < 0 {
+				e.Cells[i].SatFlashTimer = 0
 			}
 		}
 	}

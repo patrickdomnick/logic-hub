@@ -54,6 +54,7 @@ const (
 	CellFlagSatisfied     = 1 << 0
 	CellFlagError         = 1 << 1
 	CellFlagInsideVictory = 1 << 2
+	CellFlagSatFlash      = 1 << 3
 )
 
 // Vertex visual flags packed in VertItem.z.
@@ -123,6 +124,7 @@ type CellState struct {
 	TrailCount    int
 	InsideVictory bool
 	FlashTimer    float32
+	SatFlashTimer float32
 	WorldX        float32
 	WorldZ        float32
 }

@@ -41,6 +41,11 @@ Search this file with `grep -n` rather than loading it whole. Add a dated delta 
 - Curated 100 solver-verified unique-solution zero-guess seeds (`sim/cmd/curate-trails` → `sim/games/trails/seeds.go`) following a **4-tier sawtooth (zig-zag) difficulty curve** across `3×3 → 6×6`, where each size jump introduces space-reducing barriers first, then transitions to Borders + Corner Beacons, and culminates in Pure Classic deduction before stepping up in size.
 - Added 1-tap `Empty ↔ Trail`, fluid border drag-tracing in 1 Undo step, `260ms` long-press/drag & desktop right-click `×` marking, zero-spoiler Auto-Crossout, live hard/soft guardrails, visual-only Hints, and isolated Worker leaderboards + PWA precaching + ABI contracts.
 
+## 8. Trails Mobile Drag Precision, Sealed Blocked Tiles & Tactile Trail Visuals (`2026-12-13`)
+- **Precision Mobile Line Dragging (`sim/games/trails/interactions.go`, `src/input.ts`)**: Added coalesced pointer sampling (`getCoalescedEvents`), tighter `7px` hold-cancel threshold, vertex-anchored directional edge snapping (preventing stray perpendicular misfires when starting from corners), segment interpolation across fast finger strokes, and direction/adjacency-weighted edge scoring.
+- **Unmistakable Off-Limits Blocked Tiles (`src/games/trails/shader.wgsl`)**: Upgraded Blocked Squares into full-bleed stepped basalt monoliths (`cs * 0.492` plinth sealing all 4 border channels + forged-copper perimeter flanges & corner bolts + high-contrast carved `×` capstone), rendered explicit dark-copper sealed seams along `EdgeBlockedBySquare` and `EdgeBlockedBorder` edges, and strengthened Blocked Border wall beams.
+- **Rewarding Luminous Trails & Clue Ripples (`sim/games/trails/engine.go`, `render_sync.go`, `shader.wgsl`)**: Sculpted rounded luminous trail rails with snap-in height pop & shimmer, soft floor bounce-underglow, distinct gold-ivory open endpoint caps (`vDeg == 1`), crisp vertex sockets, and a `0.55s` celebratory clue-satisfaction ripple (`CellFlagSatFlash`, zero ABI size change, settles cleanly to 0-FPS idle).
+
 | Version | Summary | Verification |
 | :--- | :--- | :--- |
 | `0.1.0` | Initial standalone template release | `pnpm verify` |
@@ -49,4 +54,5 @@ Search this file with `grep -n` rather than loading it whole. Add a dated delta 
 | `0.3.0` | Game #2 Chambers (Pillars, Special 1/3 Rooms, Linked Pads), 100 curated seeds, Auto-Crossout & deductive hints | `pnpm verify` + `pnpm playtest:ai` |
 | `0.4.0` | Chambers guided Pillars onboarding, 6-color obsidian rooms, bolted starters vs crystalline Prisms, 1-tap + hold/drag `×`, row/col sweeps & visual-only hints | `pnpm verify` + `pnpm playtest:ai` |
 | `0.5.0` | Chambers room-completion highlight sweep, shared architectural mitered frame & studio backdrop, lively first-load Hub onboarding & Deduction Guidelines | `pnpm verify` + AI playtest (Bridges & Chambers) |
-| `feat/trails-game` | Game #3 Trails (`3×3 → 6×6` sawtooth progression, Blocked Squares/Borders, Corner Beacons, fluid drag/hold controls, 100 zero-guess curated seeds) | `pnpm verify` |
+| `0.6.0` | Game #3 Trails (`3×3 → 6×6` sawtooth progression, Blocked Squares/Borders, Corner Beacons, fluid drag/hold controls, 100 zero-guess curated seeds) | `pnpm verify` |
+| `main` | Trails mobile drag precision (coalesced events, vertex snapping, segment interpolation), full-bleed sealed Blocked Squares/Borders, luminous sculpted trails & clue-satisfaction ripples | `pnpm verify` |
