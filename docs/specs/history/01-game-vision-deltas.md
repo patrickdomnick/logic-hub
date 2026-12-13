@@ -63,3 +63,8 @@ Search this file with `grep -n` rather than loading it whole. Add a dated delta 
 - **Ambient motion** (`src/motion.ts`, `RenderUniforms.timeSec`/`motion`): shared `evalAmbientBackdrop` (motes/fireflies, ring glints, grid pulses, cloud light; theme-flavored), Bridges courier orbs + station plinks (`src/games/bridges/orbAudio.ts`), Chambers rotating/twinkling prisms with floor light fans, Trails flowing light pulses (`tracePathOrder` in `sim/games/trails/graph.go`). 30 FPS cap (15 under sheets), 4-min drowsy sleep; Battery Saver / reduced motion keep the 0-FPS idle contract (E2E idle checks now enable Battery Saver; new `setBatterySaver` / `getMotionDiagnostics` test-bridge hooks).
 - **Hub**: single scrolling list replaced by a swipe carousel with a top-view tab strip, dots, desktop arrows/keys, animated SVG previews and collapsible *How it plays*.
 - Fixed a game-switch race where a frame could write the new game's scene into the previous game's smaller GPU buffer.
+
+## 10. Ambient Motion Fixes (`2026-12-13`)
+- Bridges courier orbs now turn back at each station's rim (`STATION_RADIUS_CELLS = 0.415`, lane-offset aware) instead of travelling into the station centre; timing and plinks unchanged.
+- Backdrop no longer jumps when the board changes: speeds were `time × f(progress)`, so every solved step teleported motes, ring glints and grid pulses. JS now integrates a tempo clock and eases board energy/celebration (`RenderUniforms.tempoSec/energy/celebrate`, uniform buffer 16 → 32 bytes); mote density fades instead of popping. Covered by `tests/unit/ambient-motion.test.mjs`.
+

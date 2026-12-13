@@ -36,6 +36,7 @@ struct SceneData {
 
 // Courier orbs bouncing between connected stations (kinematics mirrored in src/motion.ts)
 const ORB_CELLS_PER_SEC : f32 = 1.15;
+const STATION_RADIUS_CELLS : f32 = 0.415;
 
 fn orbPhase(edgeIdx : i32, lane : i32) -> f32 {
   return fract(f32(edgeIdx) * 0.61803399 + f32(lane) * 0.5);
@@ -208,7 +209,7 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
       hitKind = 1;
     } else {
       hitAlbedo = evalStudioBackdrop(lp, ndc, halfW, halfH, cSkyTop, cFrame, cGold, cAccent, warmth, twilight);
-      let amb = evalAmbientBackdrop(lp, halfW, halfH, mTime, motion, satRatio, themeIdx, phase == 1, cGold, cAccent, warmth, twilight);
+      let amb = evalAmbientBackdrop(lp, halfW, halfH, mTime, uRender.tempoSec, motion, uRender.energy, uRender.celebrate, themeIdx, cGold, cAccent, warmth, twilight);
       hitAlbedo *= amb.w;
       hitEmissive += amb.rgb;
       hitRough = 0.68;
@@ -388,7 +389,7 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
   // 3b. Courier orbs hopping along every built bridge lane (ambient motion only)
   if (motion > 0.001) {
     let orbR = cellSize * 0.062;
-    let orbCol = mix(mix(cAccent, cIvory, 0.35), mix(cGold, cIvory, 0.25), clamp(satRatio, 0.0, 1.0));
+    let orbCol = mix(mix(cAccent, cIvory, 0.35), mix(cGold, cIvory, 0.25), clamp(uRender.energy, 0.0, 1.0));
     for (var i : i32 = 0; i < edgeCount; i = i + 1) {
       let ed = scene.edges[i];
       let cnt = i32(ed.info.x + 0.5);
@@ -409,9 +410,19 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
         let f = fract(mTime / period + orbPhase(i, lane));
         let sLin = 1.0 - abs(2.0 * f - 1.0);
         let s = sLin * sLin * (3.0 - 2.0 * sLin);
-        let hop = abs(sin(s * spanCells * PI)) * cellSize * 0.16;
+        // Turn back at each station's rim (plate radius 0.415 * cellSize, matching render_sync.go),
+        // never travelling across the station face.
+        let rimAlong = sqrt(max(STATION_RADIUS_CELLS * STATION_RADIUS_CELLS * cellSize * cellSize - off * off, 0.0));
+        let inset = rimAlong + orbR * 1.15;
+        let edgeLen = length(b - a);
+        let dirAB = (b - a) / max(edgeLen, 1e-4);
+        let pA = a + dirAB * inset;
+        let pB = b - dirAB * inset;
+        let runCells = max(edgeLen - 2.0 * inset, 0.0) / cellSize;
+        let hops = max(1.0, round(runCells));
+        let hop = abs(sin(s * hops * PI)) * cellSize * 0.16;
         let deckY = select(0.044, 0.062, isOverpassEdge && isHoriz);
-        var c2 = mix(a, b, s);
+        var c2 = mix(pA, pB, s);
         if (isHoriz) { c2.y = c2.y + off; } else { c2.x = c2.x + off; }
         let c = vec3<f32>(c2.x, deckY + orbR + hop, c2.y);
         let oc = ro - c;

@@ -35,7 +35,7 @@ export class WebGPURaytracer {
   private sceneByteLength: number;
   private readonly pipelineCache = new Map<string, CachedGamePipeline>();
 
-  private readonly renderUniformData = new Float32Array(4);
+  private readonly renderUniformData = new Float32Array(8);
   private readonly validationErrors: string[] = [];
 
   private width = 1;
@@ -136,7 +136,7 @@ export class WebGPURaytracer {
 
     this.renderUniformBuffer = this.device.createBuffer({
       label: 'render-uniforms',
-      size: 16,
+      size: 32,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
 
@@ -278,7 +278,14 @@ export class WebGPURaytracer {
    * @param motionClockSec ambient motion clock (frozen while motion is off)
    * @param motionLevel ambient motion intensity 0..1 (0 = still scene)
    */
-  render(sceneView: Float32Array, motionClockSec: number, motionLevel = 0): void {
+  render(
+    sceneView: Float32Array,
+    motionClockSec: number,
+    motionLevel = 0,
+    tempoClockSec = motionClockSec,
+    energy = 0,
+    celebrate = 0,
+  ): void {
     if (this.deviceLost) {
       void this.recoverLostDevice();
       return;
@@ -292,6 +299,10 @@ export class WebGPURaytracer {
     this.renderUniformData[1] = this.height;
     this.renderUniformData[2] = motionClockSec;
     this.renderUniformData[3] = motionLevel;
+    this.renderUniformData[4] = tempoClockSec;
+    this.renderUniformData[5] = energy;
+    this.renderUniformData[6] = celebrate;
+    this.renderUniformData[7] = 0;
 
     this.device.queue.writeBuffer(this.renderUniformBuffer, 0, this.renderUniformData);
     this.device.queue.writeBuffer(

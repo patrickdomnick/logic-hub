@@ -466,7 +466,7 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
       hitKind = 1;
     } else {
       hitAlbedo = evalStudioBackdrop(lp, ndc, halfW, halfH, cSkyTop, cFrame, cGold, cAccent, warmth, twilight);
-      let amb = evalAmbientBackdrop(lp, halfW, halfH, mTime, motion, satRatio, themeIdx, phase == 1, cGold, cAccent, warmth, twilight);
+      let amb = evalAmbientBackdrop(lp, halfW, halfH, mTime, uRender.tempoSec, motion, uRender.energy, uRender.celebrate, themeIdx, cGold, cAccent, warmth, twilight);
       hitAlbedo *= amb.w;
       hitEmissive += amb.rgb;
       hitRough = 0.68;
@@ -684,7 +684,7 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
             if (!isWrong && motion > 0.001) {
               let tA = (hp.x - (ex - cs * 0.5)) / cs;
               let pulse = trailPulse(decodeTrailPath(loopOrd), tA, mTime);
-              em += mix(cIvory, cGold, 0.35 + 0.4 * satRatio) * pulse * (0.55 + 0.45 * spine) * motion;
+              em += mix(cIvory, cGold, 0.35 + 0.4 * uRender.energy) * pulse * (0.55 + 0.45 * spine) * motion;
             }
             hitEmissive = em;
           }
@@ -789,7 +789,7 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
             if (!isWrong && motion > 0.001) {
               let tA = (hp.z - (ez - cs * 0.5)) / cs;
               let pulse = trailPulse(decodeTrailPath(loopOrd), tA, mTime);
-              em += mix(cIvory, cGold, 0.35 + 0.4 * satRatio) * pulse * (0.55 + 0.45 * spine) * motion;
+              em += mix(cIvory, cGold, 0.35 + 0.4 * uRender.energy) * pulse * (0.55 + 0.45 * spine) * motion;
             }
             hitEmissive = em;
           }

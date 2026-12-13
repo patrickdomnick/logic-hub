@@ -20,9 +20,18 @@ const EASE_SEC = 1.1;
 /** Wrap the clock to keep f32 precision in shaders (multiple of every ambient period used). */
 const CLOCK_WRAP_SEC = 3600;
 
+/** Seconds for eased board energy / celebration to follow the board. */
+const ENERGY_EASE_SEC = 1.6;
+
 export class AmbientMotion {
   clock = 0;
   level = 0;
+  /** Integrated tempo clock: speeds up smoothly with energy instead of rescaling absolute time. */
+  tempoClock = 0;
+  energy = 0;
+  celebrate = 0;
+  private energyTarget = 0;
+  private celebrateTarget = 0;
   private enabledPref = true;
   private reducedMotion = false;
   private hidden = false;
@@ -48,6 +57,17 @@ export class AmbientMotion {
 
   setHidden(hidden: boolean): void {
     this.hidden = hidden;
+  }
+
+  /** Board mood (0..1 progress, solved flag); eased over time so visuals never jump. */
+  setBoardMood(progress: number, solved: boolean): void {
+    this.energyTarget = Math.max(0, Math.min(1, progress));
+    this.celebrateTarget = solved ? 1 : 0;
+  }
+
+  /** Current tempo multiplier applied to the tempo clock. */
+  tempo(): number {
+    return 1 + 1.2 * this.energy + 2.5 * this.celebrate;
   }
 
   noteInput(nowMs = performance.now()): void {
@@ -78,7 +98,11 @@ export class AmbientMotion {
     const step = dtSec / EASE_SEC;
     this.level = target > this.level ? Math.min(target, this.level + step) : Math.max(target, this.level - step);
     if (this.level <= 0) return 0;
+    const k = 1 - Math.exp(-dtSec / ENERGY_EASE_SEC);
+    this.energy += (this.energyTarget - this.energy) * k;
+    this.celebrate += (this.celebrateTarget - this.celebrate) * k;
     this.clock = (this.clock + dtSec) % CLOCK_WRAP_SEC;
+    this.tempoClock = (this.tempoClock + dtSec * this.tempo()) % CLOCK_WRAP_SEC;
     return dtSec;
   }
 }

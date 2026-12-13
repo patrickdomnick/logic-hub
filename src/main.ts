@@ -151,6 +151,7 @@ async function boot(): Promise<void> {
     const progress = snap.progressTotal > 0 ? snap.progressDone / snap.progressTotal : 0;
     const solved = snap.phase === 'complete';
     const key = `${activePlugin.id}|${progress.toFixed(2)}|${twilight.toFixed(2)}|${solved}`;
+    motion.setBoardMood(progress, solved);
     if (key === lastMoodKey) return;
     lastMoodKey = key;
     sound.setMood({ gameId: activePlugin.id, progress, twilight, solved });
@@ -300,7 +301,7 @@ async function boot(): Promise<void> {
     if (switchingGame) return;
     const snap = sim.getSnapshot();
     gpu.setIdleThrottled(snap.isSettled && !needsRender && motion.level <= 0);
-    gpu.render(sim.getSceneView(), motion.clock, motion.level);
+    gpu.render(sim.getSceneView(), motion.clock, motion.level, motion.tempoClock, motion.energy, motion.celebrate);
     needsRender = false;
   };
 

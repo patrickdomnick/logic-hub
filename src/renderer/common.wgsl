@@ -5,6 +5,10 @@ struct RenderUniforms {
   resolution : vec2<f32>,
   timeSec    : f32, // ambient motion clock (frozen while Battery Saver is on)
   motion     : f32, // ambient motion intensity 0..1 (0 = still, 0-FPS idle)
+  tempoSec   : f32, // tempo clock: integrates eased board energy, so speed changes never jump
+  energy     : f32, // eased board progress 0..1 (drives density / brightness smoothly)
+  celebrate  : f32, // eased solved glow 0..1
+  pad0       : f32,
 };
 
 struct VsOut {
@@ -229,15 +233,18 @@ fn evalStudioBackdrop(
 // Living backdrop: drifting light motes, rotating compass glints, grid energy
 // pulses and slow cloud-light that mirror board progress, palette and solar mood.
 // Returns rgb = additive emission, a = albedo multiplier. Zero cost when motion == 0.
+// t = steady ambient clock (twinkle, wobble); tt = tempo clock (drift, spin, pulses), which
+// speeds up with progress by integrating rate in JS rather than scaling time here (no jumps).
 fn evalAmbientBackdrop(
   lp : vec2<f32>,
   halfW : f32,
   halfH : f32,
   t : f32,
+  tt : f32,
   motion : f32,
   progress : f32,
+  celebrate : f32,
   themeIdx : i32,
-  solved : bool,
   cGold : vec3<f32>,
   cAccent : vec3<f32>,
   warmth : f32,
@@ -247,7 +254,7 @@ fn evalAmbientBackdrop(
     return vec4<f32>(0.0, 0.0, 0.0, 1.0);
   }
   let prog = clamp(progress, 0.0, 1.0);
-  let solvedF = select(0.0, 1.0, solved);
+  let solvedF = clamp(celebrate, 0.0, 1.0);
   let dOuter = sdBox2(lp, vec2<f32>(halfW + 0.23, halfH + 0.23));
   let away = smoothstep(0.05, 0.55, max(dOuter, 0.0));
   let rBoard = length(lp);
@@ -262,16 +269,17 @@ fn evalAmbientBackdrop(
 
   // 1. Drifting light motes: sunlit dust by day, slow fireflies at night
   let moteCol = mix(mix(cGold, vec3<f32>(1.0, 0.92, 0.78), 0.45), mix(cAccent, vec3<f32>(0.75, 1.0, 0.85), 0.25), twilight);
-  let rise = 0.06 + 0.05 * prog + 0.16 * solvedF;
+  let rise : f32 = 0.06;
   for (var k : i32 = 0; k < 2; k = k + 1) {
     let kf = f32(k);
     let scale = 1.35 + kf * 0.95;
-    let q = lp * scale + vec2<f32>(sin(t * 0.07 + kf * 2.1) * 0.6 + t * 0.018 * (kf + 1.0), t * rise * (1.0 + kf * 0.6));
+    let q = lp * scale + vec2<f32>(sin(t * 0.07 + kf * 2.1) * 0.6 + tt * 0.018 * (kf + 1.0), tt * rise * (1.0 + kf * 0.6));
     let cell = floor(q);
     let f = fract(q);
     let h = hash21(cell + vec2<f32>(kf * 17.0, kf * 5.0));
     let density = 0.34 + 0.30 * prog + 0.20 * isSunlit + 0.25 * solvedF;
-    if (h < density) {
+    let presence = smoothstep(density, density - 0.06, h);
+    if (presence > 0.0) {
       let jitter = vec2<f32>(hash21(cell + vec2<f32>(1.3, 7.7)), hash21(cell + vec2<f32>(9.1, 3.3))) * 0.7 + vec2<f32>(0.15);
       let wob = vec2<f32>(sin(t * 0.9 + h * 31.0), cos(t * 0.7 + h * 17.0)) * 0.08;
       let dm = length(f - jitter - wob);
@@ -279,7 +287,7 @@ fn evalAmbientBackdrop(
       let twinkle = 0.45 + 0.55 * sin(t * (0.8 + h * 1.9) + h * 40.0);
       let core = 1.0 - smoothstep(0.0, size, dm);
       let halo = (1.0 - smoothstep(0.0, size * 3.2, dm)) * 0.25;
-      emit += moteCol * (core * 0.9 + halo) * max(twinkle, 0.0) * (0.22 + 0.22 * twilight) * (1.0 - kf * 0.3);
+      emit += moteCol * (core * 0.9 + halo) * max(twinkle, 0.0) * presence * (0.22 + 0.22 * twilight) * (1.0 - kf * 0.3);
     }
   }
 
@@ -287,7 +295,7 @@ fn evalAmbientBackdrop(
   let ringR1 = max(halfW, halfH) + 0.62;
   let ringR2 = ringR1 + 0.56;
   let ang = atan2(lp.y, lp.x);
-  let spin = t * (0.10 + 0.22 * prog + 0.35 * solvedF);
+  let spin = tt * 0.10;
   let ring1 = 1.0 - smoothstep(0.0, 0.03, abs(rBoard - ringR1));
   let ring2 = 1.0 - smoothstep(0.0, 0.026, abs(rBoard - ringR2));
   let glint1 = pow(0.5 + 0.5 * cos(ang - spin), 28.0) + pow(0.5 + 0.5 * cos(ang - spin + PI), 28.0) * 0.6;
@@ -299,7 +307,7 @@ fn evalAmbientBackdrop(
   let gridStep : f32 = 0.62;
   let gp = abs(fract(lp / gridStep - 0.5) - 0.5) * gridStep;
   let gridLine = 1.0 - smoothstep(0.0, 0.016, min(gp.x, gp.y));
-  let wave = fract(rBoard * 0.42 - t * (0.07 + 0.08 * isCyber + 0.10 * prog));
+  let wave = fract(rBoard * 0.42 - tt * (0.07 + 0.08 * isCyber));
   let pulse = smoothstep(0.0, 0.08, wave) * (1.0 - smoothstep(0.08, 0.30, wave));
   emit += mix(cAccent, cGold, 0.3) * gridLine * pulse * fade * (0.10 + 0.16 * isCyber + 0.12 * prog + 0.12 * solvedF);
 
