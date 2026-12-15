@@ -179,3 +179,79 @@ func TestZeroAllocStepAndIdleSettling(t *testing.T) {
 		t.Fatalf("Step() allocated %.2f times per call; must be 0", allocs)
 	}
 }
+
+func TestFeedbackRemainingMovesDeadEndAndCrossCleanup(t *testing.T) {
+	var eng Engine
+	eng.LoadLevel(0)
+
+	// 1. Touch-hold must NEVER spawn stray × crosses in Steps
+	a := eng.SolutionPath[0]
+	b := eng.SolutionPath[1]
+	eng.BeginDrag(eng.Cells[a].WorldX, eng.Cells[a].WorldZ)
+	if eng.HoldDrag() {
+		t.Fatal("HoldDrag must be disabled in Steps so touch pauses never create × crosses")
+	}
+	eng.EndDrag(eng.Cells[a].WorldX, eng.Cells[a].WorldZ)
+
+	// 2. Stepping 1 empty cell out of the start Number updates DrawnSteps and TipBadge (rem = clue - 1)
+	startClue := eng.Cells[a].Clue
+	ei := edgeBetween(eng.Cols, eng.Rows, a, b)
+	if !eng.ToggleEdgePath(ei) {
+		t.Fatal("failed to draw first step")
+	}
+	if eng.Cells[a].DrawnSteps != 1 {
+		t.Fatalf("expected DrawnSteps=1 on start number, got %d", eng.Cells[a].DrawnSteps)
+	}
+	expectedRem := startClue - 1
+	if expectedRem > 0 && eng.Cells[b].TipBadge != expectedRem {
+		t.Fatalf("expected TipBadge=%d remaining moves, got %d", expectedRem, eng.Cells[b].TipBadge)
+	}
+
+	// 3. Any manual cross on an edge adjacent to a cell at max degree auto-clears cleanly
+	for eIdx := 0; eIdx < eng.EdgeCount; eIdx++ {
+		if eng.Edges[eIdx].Kind == EdgeOpen && eng.Edges[eIdx].State == EdgeEmpty {
+			if eng.Edges[eIdx].CellA == a || eng.Edges[eIdx].CellB == a {
+				eng.Edges[eIdx].State = EdgeManualCross
+				eng.recomputeBoard(false)
+				if eng.Edges[eIdx].State == EdgeManualCross {
+					t.Fatal("expected stale manual cross next to max-degree Start cell to auto-clear")
+				}
+				break
+			}
+		}
+	}
+
+	// 4. Forming a wrong-length or dead-end mistake emits AudioBlockedSeq
+	eng.RestartLevel()
+	eng.LoadLevel(9) // 3x5 board with multiple numbers and room to create wrong legs/loops
+	prevBlocked := eng.AudioBlockedSeq
+	// Walk all edges of a 2x2 square if open to trigger closed-loop audio
+	triggered := false
+	for r := 0; r+1 < eng.Rows && !triggered; r++ {
+		for c := 0; c+1 < eng.Cols && !triggered; c++ {
+			c00 := cellIdx(eng.Cols, c, r)
+			c10 := cellIdx(eng.Cols, c+1, r)
+			c11 := cellIdx(eng.Cols, c+1, r+1)
+			c01 := cellIdx(eng.Cols, c, r+1)
+			e1 := edgeBetween(eng.Cols, eng.Rows, c00, c10)
+			e2 := edgeBetween(eng.Cols, eng.Rows, c10, c11)
+			e3 := edgeBetween(eng.Cols, eng.Rows, c11, c01)
+			e4 := edgeBetween(eng.Cols, eng.Rows, c01, c00)
+			if e1 >= 0 && e2 >= 0 && e3 >= 0 && e4 >= 0 &&
+				eng.Edges[e1].Kind == EdgeOpen && eng.Edges[e2].Kind == EdgeOpen &&
+				eng.Edges[e3].Kind == EdgeOpen && eng.Edges[e4].Kind == EdgeOpen {
+				eng.ToggleEdgePath(e1)
+				eng.ToggleEdgePath(e2)
+				eng.ToggleEdgePath(e3)
+				eng.ToggleEdgePath(e4)
+				if eng.AudioBlockedSeq > prevBlocked {
+					triggered = true
+				}
+			}
+		}
+	}
+	if !triggered {
+		t.Fatal("expected rule conflict / closed loop to emit AudioBlockedSeq error sound")
+	}
+}
+

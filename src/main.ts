@@ -277,7 +277,8 @@ async function boot(): Promise<void> {
   const runSimStep = (dt: number): SimSnapshot => {
     sim.step(dt);
     const snap = sim.getSnapshot();
-    sound.syncEvents(snap.audio, snap.progressDone, store.settings.hapticsEnabled);
+    const stepCue = activePlugin.id === 'steps' ? Math.round(sim.getSceneView()[31] ?? 0) : 0;
+    sound.syncEvents(snap.audio, snap.progressDone, store.settings.hapticsEnabled, stepCue);
     if (dt === 0) {
       syncStationCallouts(snap);
       orbAudio.invalidate();

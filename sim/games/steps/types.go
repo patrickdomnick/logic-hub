@@ -101,6 +101,7 @@ const (
 	AlertWrongSteps = 3 // Connected leg does not match the number's step count
 	AlertChevron    = 4 // Path violates a One-Way Chevron direction
 	AlertClosedLoop = 5 // Path cannot form a closed loop
+	AlertDeadEnd    = 6 // Out of steps — no Number or Exit adjacent
 )
 
 // HintAction stored in State[StHintAction].
@@ -135,7 +136,9 @@ type CellState struct {
 	ChevronDir    int // DirNone..DirWest for CellEmpty
 	Degree        int // Active interior links touching this cell
 	MatchedSteps  int // For CellNumber: matched clue count when satisfied (for HUD/callouts)
+	DrawnSteps    int // For CellNumber: current outgoing empty steps drawn (0..7)
 	StepIndex     int // Live causal empty-step ordinal (1..7) along an active strand
+	TipBadge      int // Open tip badge: 1..7=rem moves, 10=0 left (ready!), 11=0 left (dead end!), -1..-7=from Exit
 	Satisfied     bool
 	ErrorFlag     bool
 	Visited       bool

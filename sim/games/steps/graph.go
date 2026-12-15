@@ -131,22 +131,27 @@ func canPlaceExitDir(cols, rows, cell, dir int, extVoid uint64) bool {
 
 // AnalysisResult holds the spoiler-free causal evaluation of the player's current links.
 type AnalysisResult struct {
-	CellSatisfied [MaxCells]bool
-	CellError     [MaxCells]bool
-	CellMatched   [MaxCells]int
-	CellStepIdx   [MaxCells]int
-	CellVisited   [MaxCells]bool
-	CellOrder     [MaxCells]float32
-	EdgeSatisfied [MaxEdges]bool
-	EdgeError     [MaxEdges]bool
-	EdgeFlowCode  [MaxEdges]float32
-	HasLoop       bool
-	HasWrongSteps bool
-	HasChevronErr bool
-	SatisfiedNums int
-	TotalNums     int
-	ActiveLinks   int
-	Solved        bool
+	CellSatisfied  [MaxCells]bool
+	CellError      [MaxCells]bool
+	CellMatched    [MaxCells]int
+	CellDrawnSteps [MaxCells]int
+	CellStepIdx    [MaxCells]int
+	CellTipBadge   [MaxCells]int
+	CellVisited    [MaxCells]bool
+	CellOrder      [MaxCells]float32
+	EdgeSatisfied  [MaxEdges]bool
+	EdgeError      [MaxEdges]bool
+	EdgeFlowCode   [MaxEdges]float32
+	EdgeLegOwner   [MaxEdges]int // Number cell owning this satisfied leg (for completion wave), -1 otherwise
+	HasLoop        bool
+	HasWrongSteps  bool
+	HasChevronErr  bool
+	HasDeadEnd     bool
+	ErrorCount     int
+	SatisfiedNums  int
+	TotalNums      int
+	ActiveLinks    int
+	Solved         bool
 }
 
 // analyzeBoard performs a pure rule-based, zero-alloc, spoiler-free analysis of current player links.
@@ -165,6 +170,9 @@ func (e *Engine) analyzeBoard(out *AnalysisResult) {
 		}
 		nbr[i][0], nbr[i][1] = -1, -1
 		nbrEdge[i][0], nbrEdge[i][1] = -1, -1
+	}
+	for ei := 0; ei < nEdges; ei++ {
+		out.EdgeLegOwner[ei] = -1
 	}
 
 	for ei := 0; ei < nEdges; ei++ {
@@ -218,7 +226,7 @@ func (e *Engine) analyzeBoard(out *AnalysisResult) {
 			prev = cur
 			cur = next
 		}
-		e.analyzeOpenChain(chain[:clen], chainEdges[:clen-1], out)
+		e.analyzeOpenChain(chain[:clen], chainEdges[:clen-1], deg[:], out)
 	}
 
 	// 2. Trace any remaining components (must be closed loops, deg == 2 everywhere)
@@ -250,7 +258,6 @@ func (e *Engine) analyzeBoard(out *AnalysisResult) {
 			prev = cur
 			cur = next
 		}
-		// Close back edge
 		for k := 0; k < deg[cur] && k < 2; k++ {
 			if nbr[cur][k] == start {
 				out.EdgeError[nbrEdge[cur][k]] = true
@@ -258,16 +265,18 @@ func (e *Engine) analyzeBoard(out *AnalysisResult) {
 		}
 	}
 
-	// 3. Count satisfied numbers and verify global victory strictly by rules
+	// 3. Count satisfied numbers & errors, and verify global victory strictly by rules
 	for i := 0; i < nCells; i++ {
 		if e.Cells[i].Kind == CellNumber && out.CellSatisfied[i] {
 			out.SatisfiedNums++
+		}
+		if out.CellError[i] {
+			out.ErrorCount++
 		}
 	}
 
 	if out.ActiveLinks == e.WalkableCount-1 && !out.HasLoop && !out.HasWrongSteps && !out.HasChevronErr &&
 		out.TotalNums > 0 && out.SatisfiedNums == out.TotalNums {
-		// Verify ExitCell has degree 1 and all walkable cells were visited in one chain
 		if e.ExitCell >= 0 && deg[e.ExitCell] == 1 {
 			allVisited := true
 			for i := 0; i < nCells; i++ {
@@ -285,8 +294,8 @@ func (e *Engine) analyzeBoard(out *AnalysisResult) {
 
 // verifyCompleteChain walks from the single non-exit endpoint to ExitCell and checks every rule.
 func (e *Engine) verifyCompleteChain(deg []int, nbr [][2]int) bool {
-	cols, rows := e.Cols, e.Rows
-	nCells := cols * rows
+	cols := e.Cols
+	nCells := cols * e.Rows
 	startCell := -1
 	endCount := 0
 	for i := 0; i < nCells; i++ {
@@ -352,8 +361,27 @@ func (e *Engine) verifyCompleteChain(deg []int, nbr [][2]int) bool {
 	}
 }
 
+// hasOpenNeighborOfKind checks if cell has any open neighbor (not already connected to cell)
+// of the desired kind with available degree (< maxDeg).
+func (e *Engine) hasAvailableNeighbor(cell int, wantKind int, deg []int) bool {
+	for dir := DirNorth; dir <= DirWest; dir++ {
+		nb := neighborInDir(e.Cols, e.Rows, cell, dir)
+		if nb < 0 || e.Cells[nb].Kind != wantKind {
+			continue
+		}
+		ei := edgeBetween(e.Cols, e.Rows, cell, nb)
+		if ei < 0 || e.Edges[ei].Kind != EdgeOpen || e.Edges[ei].State == EdgePath {
+			continue
+		}
+		if deg[nb] < e.cellMaxDegree(nb) {
+			return true
+		}
+	}
+	return false
+}
+
 // analyzeOpenChain evaluates one connected open chain of cells (chain[0..clen-1]) and its edges.
-func (e *Engine) analyzeOpenChain(chain []int, edges []int, out *AnalysisResult) {
+func (e *Engine) analyzeOpenChain(chain []int, edges []int, deg []int, out *AnalysisResult) {
 	clen := len(chain)
 	if clen < 2 {
 		return
@@ -361,7 +389,7 @@ func (e *Engine) analyzeOpenChain(chain []int, edges []int, out *AnalysisResult)
 	cols := e.Cols
 
 	// Determine whether the chain has a known global orientation:
-	// +1 = forward (0 -> clen-1), -1 = reverse (clen-1 -> 0), 0 = undetermined yet.
+	// +1 = forward (0 -> clen-1), -1 = reverse (clen-1 -> 0).
 	fwdVotes := 0
 	revVotes := 0
 	if chain[clen-1] == e.ExitCell {
@@ -387,11 +415,10 @@ func (e *Engine) analyzeOpenChain(chain []int, edges []int, out *AnalysisResult)
 		canFwd := i+1 < clen && dirBetween(cols, c, chain[i+1]) == chDir
 		canRev := i > 0 && dirBetween(cols, c, chain[i-1]) == chDir
 		if canFwd && !canRev {
-			fwdVotes += 2
+			fwdVotes += 3
 		} else if canRev && !canFwd {
-			revVotes += 2
+			revVotes += 3
 		} else if !canFwd && !canRev && i > 0 && i+1 < clen {
-			// Both interior edges of chevron cell are drawn and NEITHER obeys the chevron!
 			out.CellError[c] = true
 			out.EdgeError[edges[i-1]] = true
 			out.EdgeError[edges[i]] = true
@@ -399,10 +426,40 @@ func (e *Engine) analyzeOpenChain(chain []int, edges []int, out *AnalysisResult)
 		}
 	}
 
-	// Orient chain forward if reverse won (using a stack-local copy, zero alloc)
+	// Also infer orientation from bounded asymmetric number-to-number legs!
+	// e.g. if chain has [Num(5), e, e, e, e, e, Num(3)], forward matches 5 whereas reverse needs 3!
+	{
+		prevNum := -1
+		for i := 0; i < clen; i++ {
+			if e.Cells[chain[i]].Kind != CellNumber {
+				continue
+			}
+			if prevNum >= 0 {
+				empties := i - prevNum - 1
+				cA := e.Cells[chain[prevNum]].Clue
+				cB := e.Cells[chain[i]].Clue
+				if empties == cA && empties != cB {
+					fwdVotes += 4
+				} else if empties == cB && empties != cA {
+					revVotes += 4
+				}
+			}
+			prevNum = i
+		}
+		// If chain starts directly on a Number (deg==1) and ends on an Empty tip, lean forward!
+		if fwdVotes == revVotes {
+			if e.Cells[chain[0]].Kind == CellNumber && e.Cells[chain[clen-1]].Kind == CellEmpty {
+				fwdVotes += 1
+			} else if e.Cells[chain[clen-1]].Kind == CellNumber && e.Cells[chain[0]].Kind == CellEmpty {
+				revVotes += 1
+			}
+		}
+	}
+
+	// Orient chain forward if reverse won (stack-local copy, zero alloc)
 	var ordered [MaxCells]int
 	var ordEdges [MaxCells]int
-	orientKnown := fwdVotes != revVotes
+	orientStrong := fwdVotes-revVotes >= 2 || revVotes-fwdVotes >= 2
 	if revVotes > fwdVotes {
 		for i := 0; i < clen; i++ {
 			ordered[i] = chain[clen-1-i]
@@ -418,7 +475,6 @@ func (e *Engine) analyzeOpenChain(chain []int, edges []int, out *AnalysisResult)
 	ed := ordEdges[:clen-1]
 
 	// Pack ambient flow order for edges along this chain
-	// Same compact formula as Trails: dir * ((len*2)*128 + step + 1)
 	edgeLen := clen - 1
 	for i := 0; i < edgeLen; i++ {
 		ei := ed[i]
@@ -442,7 +498,6 @@ func (e *Engine) analyzeOpenChain(chain []int, edges []int, out *AnalysisResult)
 		}
 	}
 
-	// Helper to check chevrons along ch[from..to] (excluding destination endpoint if number/exit)
 	checkChevronsRange := func(from, to int, forward bool) bool {
 		if forward {
 			for i := from; i < to; i++ {
@@ -483,8 +538,10 @@ func (e *Engine) analyzeOpenChain(chain []int, edges []int, out *AnalysisResult)
 	markLegSatisfied := func(aPos, bPos, numCell, clue int, forward bool) {
 		out.CellSatisfied[numCell] = true
 		out.CellMatched[numCell] = clue
+		out.CellDrawnSteps[numCell] = clue
 		for i := aPos; i < bPos; i++ {
 			out.EdgeSatisfied[ed[i]] = true
+			out.EdgeLegOwner[ed[i]] = numCell
 		}
 		step := 1
 		if forward {
@@ -506,6 +563,9 @@ func (e *Engine) analyzeOpenChain(chain []int, edges []int, out *AnalysisResult)
 		}
 	}
 
+	// Track whether a number already has its incoming leg occupied from an earlier satisfied leg
+	var hasIncoming [MaxCells]bool
+
 	// Check every bounded leg between consecutive numbers numPos[k] and numPos[k+1]
 	for k := 0; k+1 < numCount; k++ {
 		pA := numPos[k]
@@ -517,66 +577,88 @@ func (e *Engine) analyzeOpenChain(chain []int, edges []int, out *AnalysisResult)
 		clueB := e.Cells[cB].Clue
 
 		fwdStepOk := emptyCount == clueA && cB != e.ShownStartCell
-		revStepOk := emptyCount == clueB && cA != e.ShownStartCell && !orientKnown
-		if orientKnown {
-			// Global orientation is fixed forward (0 -> clen-1)
-			revStepOk = false
-		}
+		revStepOk := emptyCount == clueB && cA != e.ShownStartCell && !orientStrong
 		fwdChevOk := fwdStepOk && checkChevronsRange(pA, pB, true)
 		revChevOk := revStepOk && checkChevronsRange(pA, pB, false)
 
 		if fwdChevOk && !revChevOk {
 			markLegSatisfied(pA, pB, cA, clueA, true)
+			hasIncoming[cB] = true
 		} else if revChevOk && !fwdChevOk {
 			markLegSatisfied(pA, pB, cB, clueB, false)
+			hasIncoming[cA] = true
 		} else if fwdChevOk && revChevOk {
-			// Symmetric match before global orientation resolves: credit forward tentatively
 			markLegSatisfied(pA, pB, cA, clueA, true)
+			hasIncoming[cB] = true
 		} else {
 			isChev := (fwdStepOk && !fwdChevOk) || (revStepOk && !revChevOk)
 			markLegError(pA, pB, isChev)
 		}
 	}
 
-	// Check tail after the last number: numPos[numCount-1] .. clen-1
+	// Evaluate open tail after the last number: numPos[numCount-1] .. clen-1
 	if numCount > 0 {
 		lastP := numPos[numCount-1]
 		lastCell := ch[lastP]
+		clue := e.Cells[lastCell].Clue
 		tailEmpties := clen - 1 - lastP
 		if tailEmpties > 0 {
 			if ch[clen-1] == e.ExitCell {
-				// Bounded final leg: Number -> ExitCell!
-				stepOk := tailEmpties == e.Cells[lastCell].Clue
+				stepOk := tailEmpties == clue
 				chevOk := checkChevronsRange(lastP, clen-1, true)
 				if stepOk && chevOk {
-					markLegSatisfied(lastP, clen-1, lastCell, e.Cells[lastCell].Clue, true)
+					markLegSatisfied(lastP, clen-1, lastCell, clue, true)
 				} else {
 					markLegError(lastP, clen-1, stepOk && !chevOk)
 				}
 			} else {
-				// Partial open tail extending from lastCell
+				// Partial open tail extending from lastCell -> tip
+				tip := ch[clen-1]
 				for i := lastP + 1; i < clen; i++ {
 					out.CellStepIdx[ch[i]] = i - lastP
 				}
-				// Check chevron violation if orientation is known forward
-				if orientKnown && !checkChevronsRange(lastP, clen-1, true) {
+				isDefinitelyOutgoing := orientStrong || hasIncoming[lastCell] || lastCell == e.ShownStartCell || numCount == 1
+				if isDefinitelyOutgoing && !out.CellSatisfied[lastCell] {
+					out.CellDrawnSteps[lastCell] = minInt(tailEmpties, clue)
+				}
+				if orientStrong && !checkChevronsRange(lastP, clen-1, true) {
 					markLegError(lastP, clen-1, true)
-				} else if tailEmpties > e.Cells[lastCell].Clue && (orientKnown || out.CellSatisfied[lastCell] || tailEmpties > MaxClue) {
-					// Clearly exceeded target count along a known outgoing tail
-					if orientKnown || tailEmpties > MaxClue {
-						markLegError(lastP, clen-1, false)
+				} else if tailEmpties > clue && (orientStrong || hasIncoming[lastCell] || lastCell == e.ShownStartCell || tailEmpties > MaxClue) {
+					// Clearly exceeded target step count!
+					markLegError(lastP, clen-1, false)
+					out.CellTipBadge[tip] = 11 // Overshot / out of steps!
+				} else if isDefinitelyOutgoing && !out.CellSatisfied[lastCell] {
+					rem := clue - tailEmpties
+					if rem > 0 {
+						out.CellTipBadge[tip] = rem
+						// Check if tip is trapped with 0 available empty neighbors while still needing empty steps!
+						if !e.hasAvailableNeighbor(tip, CellEmpty, deg) {
+							out.CellTipBadge[tip] = 11
+							out.CellError[tip] = true
+							out.EdgeError[ed[clen-2]] = true
+							out.HasDeadEnd = true
+						}
+					} else if rem == 0 {
+						// 0 empty steps remaining! Next step MUST land on an available Number (since tip != ExitCell)!
+						if e.hasAvailableNeighbor(tip, CellNumber, deg) {
+							out.CellTipBadge[tip] = 10 // Ready to land on adjacent Number!
+						} else {
+							out.CellTipBadge[tip] = 11 // Dead end: 0 moves left and no Number adjacent!
+							out.CellError[tip] = true
+							out.EdgeError[ed[clen-2]] = true
+							out.HasDeadEnd = true
+						}
 					}
 				}
 			}
 		}
 
-		// Check head before the first number: 0 .. numPos[0]
+		// Evaluate open head before the first number: 0 .. numPos[0]
 		firstP := numPos[0]
 		firstCell := ch[firstP]
 		headEmpties := firstP
 		if headEmpties > 0 {
 			if ch[0] == e.ExitCell {
-				// Reversed final leg into Exit (only possible if Exit wasn't flipped to end)
 				stepOk := headEmpties == e.Cells[firstCell].Clue
 				chevOk := checkChevronsRange(0, firstP, false)
 				if stepOk && chevOk {
@@ -585,14 +667,30 @@ func (e *Engine) analyzeOpenChain(chain []int, edges []int, out *AnalysisResult)
 					markLegError(0, firstP, stepOk && !chevOk)
 				}
 			} else {
-				// Partial open head leading into (or away from) firstCell
+				tip := ch[0]
 				for i := firstP - 1; i >= 0; i-- {
 					out.CellStepIdx[ch[i]] = firstP - i
 				}
-				if orientKnown && !checkChevronsRange(0, firstP, true) {
+				if orientStrong && !checkChevronsRange(0, firstP, true) {
 					markLegError(0, firstP, true)
 				} else if headEmpties > MaxClue {
 					markLegError(0, firstP, false)
+					out.CellTipBadge[tip] = 11
+				} else if !orientStrong && !out.CellSatisfied[firstCell] {
+					rem := e.Cells[firstCell].Clue - headEmpties
+					if rem > 0 {
+						out.CellTipBadge[tip] = rem
+						out.CellDrawnSteps[firstCell] = minInt(headEmpties, e.Cells[firstCell].Clue)
+					} else if rem == 0 {
+						out.CellDrawnSteps[firstCell] = e.Cells[firstCell].Clue
+						if e.hasAvailableNeighbor(tip, CellNumber, deg) {
+							out.CellTipBadge[tip] = 10
+						} else {
+							out.CellTipBadge[tip] = 11
+							out.CellError[tip] = true
+							out.HasDeadEnd = true
+						}
+					}
 				}
 			}
 		}
@@ -603,18 +701,24 @@ func (e *Engine) analyzeOpenChain(chain []int, edges []int, out *AnalysisResult)
 			for i := clen - 1; i >= 0; i-- {
 				out.CellStepIdx[ch[i]] = clen - i
 			}
+			tip := ch[0]
 			if !checkChevronsRange(0, clen-1, true) {
 				markLegError(0, clen-1, true)
 			} else if clen > MaxClue {
 				markLegError(0, clen-1, false)
+				out.CellTipBadge[tip] = 11
+			} else {
+				// Negative badge (-1..-7) means "N empty steps back from Exit"
+				out.CellTipBadge[tip] = -clen
 			}
 		} else {
 			for i := 0; i < clen; i++ {
 				out.CellStepIdx[ch[i]] = i + 1
 			}
-			if orientKnown && !checkChevronsRange(0, clen-1, true) {
+			if orientStrong && !checkChevronsRange(0, clen-1, true) {
 				markLegError(0, clen-1, true)
 			}
 		}
 	}
 }
+

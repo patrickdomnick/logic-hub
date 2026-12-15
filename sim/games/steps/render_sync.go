@@ -98,7 +98,7 @@ func (e *Engine) syncBuffers() {
 	e.Scene[28] = hintPulse
 	e.Scene[29] = e.VictoryTimer
 	e.Scene[30] = float32(e.ThemeIdx)
-	e.Scene[31] = 0
+	e.Scene[31] = float32(((e.LastStepTarget & 0xF) << 4) | (e.LastStepNum & 0xF))
 
 	// 3. Theme Palette [32..55]
 	palIdx := e.ThemeIdx
@@ -153,8 +153,12 @@ func (e *Engine) syncBuffers() {
 		}
 
 		clueOrDir := float32(c.ChevronDir)
+		stepOrDrawn := float32(c.StepIndex)
+		badgeOrOrder := float32(c.TipBadge)
 		if c.Kind == CellNumber {
 			clueOrDir = float32(c.Clue)
+			stepOrDrawn = float32(c.DrawnSteps)
+			badgeOrOrder = c.PathOrder
 		}
 
 		// CellItem.a
@@ -163,9 +167,9 @@ func (e *Engine) syncBuffers() {
 		e.Scene[sOff+2] = float32(flags)
 		e.Scene[sOff+3] = c.SatFlashTimer
 		// CellItem.b
-		e.Scene[sOff+4] = float32(c.StepIndex)
+		e.Scene[sOff+4] = stepOrDrawn
 		e.Scene[sOff+5] = float32(c.Degree)
-		e.Scene[sOff+6] = c.PathOrder
+		e.Scene[sOff+6] = badgeOrOrder
 		e.Scene[sOff+7] = c.AnimPop
 
 		// NodeTelemetry: col, row, targetClue, matchedSteps, wx, wz, flags, cellKind

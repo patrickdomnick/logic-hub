@@ -872,12 +872,13 @@ test('Steps game (Mobile & Desktop): sculpted rooms, walls, chevrons, drag, hint
   expect(hintSnap.hintAction).toBe(1);
   await page.screenshot({ path: testInfo.outputPath('steps-hint.png') });
 
-  // Tap/connect that hinted edge, verify link count increments, then undo
+  // Tap/connect that hinted edge + one more step to verify remaining-moves tip badge & progress ring, then undo
   const afterEdge = await page.evaluate((eIdx) => {
     window.__GAME_TEST__!.cycleEdge(eIdx);
-    return window.__GAME_TEST__!.stepTicks(4);
+    return window.__GAME_TEST__!.stepTicks(6);
   }, hintSnap.hintEdge);
   expect(afterEdge.activeEdges).toBe(1);
+  await page.screenshot({ path: testInfo.outputPath('steps-midplay.png') });
 
   const afterUndo = await page.evaluate(() => {
     window.__GAME_TEST__!.undo();

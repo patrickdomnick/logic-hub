@@ -274,7 +274,7 @@ export class Soundscape {
     this.lastCounters = { ...counters };
   }
 
-  syncEvents(counters: AudioEventCounters, progressDone: number, hapticsEnabled: boolean): void {
+  syncEvents(counters: AudioEventCounters, progressDone: number, hapticsEnabled: boolean, stepCue = 0): void {
     if (!this.lastCounters) {
       this.lastCounters = { ...counters };
       return;
@@ -282,10 +282,27 @@ export class Soundscape {
 
     const deg = SOLAR_SCALE_SEMITONES[progressDone % SOLAR_SCALE_SEMITONES.length];
     if (counters.primarySeq > this.lastCounters.primarySeq) {
-      const rootHz = midiToHz(60 + deg);
-      this.playTone(rootHz, 0.15, 'triangle', 0.22);
-      this.playTone(rootHz * 2, 0.09, 'sine', 0.06, 0.008);
-      vibratePattern(hapticsEnabled, 10);
+      const stepNum = stepCue & 0xf;
+      const stepTarget = (stepCue >> 4) & 0xf;
+      if (stepNum > 0) {
+        // Ascending marimba pitch for each step taken (1..7) so players literally hear their count!
+        const sDeg = SOLAR_SCALE_SEMITONES[(stepNum - 1) % SOLAR_SCALE_SEMITONES.length];
+        const stepHz = midiToHz(62 + sDeg);
+        this.playTone(stepHz, 0.16, 'triangle', 0.24);
+        this.playTone(stepHz * 2, 0.09, 'sine', 0.07, 0.008);
+        // When step reaches the exact target count (0 empty steps left!), add a crisp expectant upper-5th ping!
+        if (stepTarget > 0 && stepNum === stepTarget) {
+          this.playTone(midiToHz(62 + sDeg + 7), 0.22, 'sine', 0.15, 0.032);
+          vibratePattern(hapticsEnabled, [10, 18, 12]);
+        } else {
+          vibratePattern(hapticsEnabled, 9);
+        }
+      } else {
+        const rootHz = midiToHz(60 + deg);
+        this.playTone(rootHz, 0.15, 'triangle', 0.22);
+        this.playTone(rootHz * 2, 0.09, 'sine', 0.06, 0.008);
+        vibratePattern(hapticsEnabled, 10);
+      }
     }
     if (counters.secondarySeq > this.lastCounters.secondarySeq) {
       const baseHz = midiToHz(67 + deg);
@@ -294,18 +311,27 @@ export class Soundscape {
       vibratePattern(hapticsEnabled, [8, 22, 8]);
     }
     if (counters.removeSeq > this.lastCounters.removeSeq) {
-      this.playTone(midiToHz(55), 0.10, 'sine', 0.16);
+      const stepNum = stepCue & 0xf;
+      const retractMidi = stepNum > 0 ? 55 + Math.min(stepNum, 7) : 55;
+      this.playTone(midiToHz(retractMidi), 0.10, 'sine', 0.16);
       vibratePattern(hapticsEnabled, 6);
     }
     if (counters.satisfySeq > this.lastCounters.satisfySeq) {
-      const rootMidi = 72 + (progressDone % 5);
-      this.playTone(midiToHz(rootMidi), 0.24, 'sine', 0.18, 0.015);
-      this.playTone(midiToHz(rootMidi + 7), 0.26, 'sine', 0.11, 0.055);
-      this.playTone(midiToHz(rootMidi + 12), 0.28, 'sine', 0.08, 0.095);
+      // Rich 4-note ascending kalimba/glass-harp bloom when completing a trail leg!
+      const rootMidi = 67 + SOLAR_SCALE_SEMITONES[progressDone % 5];
+      this.playTone(midiToHz(rootMidi), 0.26, 'triangle', 0.20, 0.008);
+      this.playTone(midiToHz(rootMidi + 4), 0.28, 'sine', 0.16, 0.048);
+      this.playTone(midiToHz(rootMidi + 7), 0.30, 'sine', 0.15, 0.092);
+      this.playTone(midiToHz(rootMidi + 12), 0.38, 'sine', 0.13, 0.138);
+      vibratePattern(hapticsEnabled, [12, 28, 18]);
     }
     if (counters.blockedSeq > this.lastCounters.blockedSeq) {
-      this.playTone(midiToHz(43), 0.14, 'triangle', 0.22);
-      vibratePattern(hapticsEnabled, [14, 24, 14]);
+      // Phone-speaker-audible descending two-note muffled woodblock knock (clear without harshness)
+      this.playTone(midiToHz(55), 0.11, 'triangle', 0.26, 0);
+      this.playTone(midiToHz(61), 0.06, 'sine', 0.09, 0);
+      this.playTone(midiToHz(49), 0.18, 'triangle', 0.28, 0.075);
+      this.playTone(midiToHz(54), 0.09, 'sine', 0.08, 0.075);
+      vibratePattern(hapticsEnabled, [18, 28, 22]);
     }
     if (counters.undoSeq > this.lastCounters.undoSeq) {
       this.playTone(midiToHz(53), 0.10, 'sine', 0.16);

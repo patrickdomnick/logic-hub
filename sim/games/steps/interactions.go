@@ -135,18 +135,28 @@ func (e *Engine) setEdgePath(ei int, wantPath bool, pushUndoNow bool) bool {
 			e.pushUndo()
 		}
 		ed.State = EdgePath
-		ed.FlashTimer = 0.35
-		e.AudioPrimarySeq++
-	} else {
-		if ed.State != EdgePath {
-			return false
+		ed.FlashTimer = 0.38
+		prevBlocked := e.AudioBlockedSeq
+		prevSat := e.AudioSatisfySeq
+		prevVic := e.AudioVictorySeq
+		e.Settled = false
+		e.recomputeBoard(true)
+		e.updateStepAudioFromEdge(ei)
+		// Only play the ascending step note if this move didn't trigger an error, leg-complete, or victory sound
+		if e.AudioBlockedSeq == prevBlocked && e.AudioSatisfySeq == prevSat && e.AudioVictorySeq == prevVic {
+			e.AudioPrimarySeq++
 		}
-		if pushUndoNow {
-			e.pushUndo()
-		}
-		ed.State = EdgeEmpty
-		e.AudioRemoveSeq++
+		e.syncBuffers()
+		return true
 	}
+	if ed.State != EdgePath {
+		return false
+	}
+	if pushUndoNow {
+		e.pushUndo()
+	}
+	ed.State = EdgeEmpty
+	e.AudioRemoveSeq++
 	e.Settled = false
 	e.recomputeBoard(true)
 	e.syncBuffers()
@@ -282,31 +292,9 @@ func (e *Engine) BeginDrag(wx, wz float32) int {
 	return edge
 }
 
-// HoldDrag is called after 260ms stationary press: switches drag into painting × seam marks.
+// HoldDrag is intentionally disabled for Steps so thumb pauses while thinking never spawn stray × marks.
 func (e *Engine) HoldDrag() bool {
-	if !e.DragActive || e.DragStrokeOpen || e.Phase == core.PhaseComplete {
-		return false
-	}
-	ei := e.DragEdgeLast
-	if ei < 0 || ei >= e.EdgeCount || e.Edges[ei].Kind != EdgeOpen {
-		return false
-	}
-	e.DragCrossMode = true
-	e.pushUndo()
-	e.DragStrokeOpen = true
-	if e.Edges[ei].State == EdgeManualCross {
-		e.DragCrossTargetState = EdgeEmpty
-		e.Edges[ei].State = EdgeEmpty
-		e.AudioRemoveSeq++
-	} else {
-		e.DragCrossTargetState = EdgeManualCross
-		e.Edges[ei].State = EdgeManualCross
-		e.AudioSecondarySeq++
-	}
-	e.Settled = false
-	e.recomputeBoard(false)
-	e.syncBuffers()
-	return true
+	return false
 }
 
 // UpdateDrag steps smoothly from cell to adjacent cell (or interpolates across fast pointer moves),
@@ -399,13 +387,19 @@ func (e *Engine) UpdateDrag(wx, wz float32) int {
 			e.DragStrokeOpen = true
 		}
 		e.Edges[ei].State = EdgePath
-		e.Edges[ei].FlashTimer = 0.35
-		e.AudioPrimarySeq++
+		e.Edges[ei].FlashTimer = 0.38
+		prevBlocked := e.AudioBlockedSeq
+		prevSat := e.AudioSatisfySeq
+		prevVic := e.AudioVictorySeq
 		e.DragPrevCell = e.DragLastCell
 		e.DragLastCell = next
 		e.SelectedCell = next
 		e.Settled = false
 		e.recomputeBoard(true)
+		e.updateStepAudioFromEdge(ei)
+		if e.AudioBlockedSeq == prevBlocked && e.AudioSatisfySeq == prevSat && e.AudioVictorySeq == prevVic {
+			e.AudioPrimarySeq++
+		}
 		changedEdge = ei
 		if e.Phase == core.PhaseComplete {
 			break
@@ -416,6 +410,41 @@ func (e *Engine) UpdateDrag(wx, wz float32) int {
 		e.syncBuffers()
 	}
 	return changedEdge
+}
+
+// updateStepAudioFromEdge derives LastStepNum / LastStepTarget for musical step-count pitch.
+func (e *Engine) updateStepAudioFromEdge(ei int) {
+	if ei < 0 || ei >= e.EdgeCount {
+		return
+	}
+	if e.DragActive && e.DragStepCount > 0 {
+		e.LastStepNum = e.DragStepCount
+		e.LastStepTarget = e.DragTargetClue
+		return
+	}
+	ca, cb := e.Edges[ei].CellA, e.Edges[ei].CellB
+	step := e.Cells[ca].StepIndex
+	if e.Cells[cb].StepIndex > step {
+		step = e.Cells[cb].StepIndex
+	}
+	if step < 1 {
+		step = 1
+	}
+	target := 0
+	// If either endpoint has a TipBadge 1..7 or 10 (0 left), compute its source target
+	for _, cid := range [2]int{ca, cb} {
+		tb := e.Cells[cid].TipBadge
+		if tb >= 1 && tb <= MaxClue {
+			target = step + tb
+			break
+		}
+		if tb == 10 {
+			target = step
+			break
+		}
+	}
+	e.LastStepNum = step
+	e.LastStepTarget = target
 }
 
 // stepTowardCell chooses the best single orthogonal neighbor stepping from `from` toward `target`.

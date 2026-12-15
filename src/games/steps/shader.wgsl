@@ -28,8 +28,17 @@ struct SceneData {
 @group(0) @binding(0) var<uniform> uRender : RenderUniforms;
 @group(0) @binding(1) var<storage, read> scene : SceneData;
 
-// Clean geometric SDF digits 1..7 (p in [-0.5, 0.5]^2, +Y is up).
+// Clean geometric SDF digits 0..7 and warning '!' (d == 11) (p in [-0.5, 0.5]^2, +Y is up).
 fn sdStepsDigit(p : vec2<f32>, d : i32) -> f32 {
+  if (d == 0) {
+    let b = sdBox2(p, vec2<f32>(0.14, 0.24)) - 0.08;
+    return abs(b);
+  }
+  if (d == 11) {
+    let bar = sdSegment(p, vec2<f32>(0.0, -0.04), vec2<f32>(0.0, 0.34));
+    let dotD = length(p - vec2<f32>(0.0, -0.28)) - 0.04;
+    return min(bar, dotD);
+  }
   if (d == 1) {
     let s0 = sdSegment(p, vec2<f32>(0.04, -0.34), vec2<f32>(0.04, 0.34));
     let s1 = sdSegment(p, vec2<f32>(-0.14, 0.19), vec2<f32>(0.04, 0.34));
@@ -256,10 +265,12 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
   let cPlate   = toLinear(scene.pal[3].rgb);
   let cAccent  = toLinear(scene.pal[4].rgb);
   let cGold    = toLinear(scene.pal[5].rgb);
-  let cCrimson = toLinear(vec3<f32>(0.96, 0.12, 0.16));
-  let cEmerald = toLinear(vec3<f32>(0.14, 0.88, 0.54));
-  let cIvory   = mix(toLinear(vec3<f32>(0.95, 0.95, 0.97)), cPlate, 0.10);
-  let cCopper  = toLinear(vec3<f32>(0.78, 0.44, 0.24));
+  let cCrimson     = toLinear(vec3<f32>(0.96, 0.12, 0.18));
+  let cEmerald     = toLinear(vec3<f32>(0.14, 0.88, 0.56));
+  let cIvory       = mix(toLinear(vec3<f32>(0.96, 0.96, 0.98)), cPlate, 0.08);
+  let cCopper      = toLinear(vec3<f32>(0.78, 0.44, 0.24));
+  let cActiveTrail = mix(toLinear(vec3<f32>(0.22, 0.78, 0.98)), cAccent, 0.24);
+  let cDoneTrail   = mix(toLinear(vec3<f32>(0.99, 0.76, 0.18)), cGold, 0.36);
 
   var bestT : f32 = 1e9;
   var hitN  = vec3<f32>(0.0, 1.0, 0.0);
@@ -293,8 +304,9 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
       let cVal = i32(cell.a.y + 0.5);
       let cFlags = i32(cell.a.z + 0.5);
       let satFlash = cell.a.w;
-      let stepIdx = i32(cell.b.x + 0.5);
+      let stepOrDrawn = i32(cell.b.x + 0.5);
       let deg = i32(cell.b.y + 0.5);
+      let tipBadge = i32(round(cell.b.z));
 
       let cx = origX + (f32(cc) + 0.5) * cs;
       let cz = origZ + (f32(rr) + 0.5) * cs;
@@ -308,10 +320,18 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
       let stoneBase = mix(cPlate * 1.44, toLinear(vec3<f32>(0.42, 0.46, 0.54)), 0.34);
       var floorCol = mix(cDeck * 1.24, stoneBase, 0.64) * checkTint * (0.95 + 0.08 * grain);
 
-      // Visited empty tile soft sheen
+      // Visited empty tile soft sheen (cool cyan while open, warm gold when leg completed, soft crimson on error)
       if ((cFlags & 16) != 0 && cKind == 0) {
-        let visTint = select(cAccent, mix(cAccent, cGold, 0.45), (cFlags & 4) != 0);
-        floorCol = mix(floorCol, visTint * 0.65, 0.14);
+        var visTint = cActiveTrail;
+        var visAmt : f32 = 0.13;
+        if ((cFlags & 8) != 0) {
+          visTint = cCrimson;
+          visAmt = 0.20;
+        } else if ((cFlags & 4) != 0) {
+          visTint = cDoneTrail;
+          visAmt = 0.22;
+        }
+        floorCol = mix(floorCol, visTint * 0.72, visAmt);
       }
       // Hover tint
       if ((cFlags & 32) != 0 && cKind <= 1) {
@@ -324,24 +344,27 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
       if ((cFlags & 2) != 0 && exitDir >= 1 && exitDir <= 4) {
         let rq = rotToDir(q, exitDir);
         let doorDist = length(rq - vec2<f32>(0.50, 0.0));
-        let spill = exp(-doorDist * doorDist * 5.2);
+        let exitSat = (cFlags & 4) != 0;
+        let spill = exp(-doorDist * doorDist * select(5.0, 3.2, exitSat));
         let breathe = 0.85 + 0.15 * sin(mTime * 2.1 * motion);
-        floorCol = mix(floorCol, cEmerald * 0.95, spill * 0.36);
-        hitEmissive += cEmerald * spill * 0.36 * breathe;
+        let exCol = select(cEmerald, mix(cEmerald, cDoneTrail, 0.35), exitSat);
+        floorCol = mix(floorCol, exCol * 0.95, spill * select(0.38, 0.52, exitSat));
+        hitEmissive += exCol * spill * select(0.38, 0.62, exitSat) * breathe;
         // Crisp outward exit threshold chevron near doorway rim
         let exArrow = sdChevronArrow((rq - vec2<f32>(0.18, 0.0)) * 1.35);
         let exMask = 1.0 - smoothstep(0.032, 0.062, exArrow);
-        floorCol = mix(floorCol, cIvory, exMask * 0.92);
-        hitEmissive += cEmerald * exMask * 0.55;
+        floorCol = mix(floorCol, cIvory, exMask * 0.94);
+        hitEmissive += exCol * exMask * 0.58;
       }
 
-      // Celebratory satisfaction ripple on Number tiles
+      // Celebratory satisfaction ripple on Number tiles (expanded golden shockwave!)
       if (satFlash > 0.01) {
-        let prog = 1.0 - clamp(satFlash / 0.65, 0.0, 1.0);
-        let rad = mix(0.08, 0.54, prog);
-        let ring = 1.0 - smoothstep(0.0, 0.15, abs(length(q) - rad));
+        let prog = 1.0 - clamp(satFlash / 0.85, 0.0, 1.0);
+        let rad = mix(0.10, 0.62, prog);
+        let ring = 1.0 - smoothstep(0.0, 0.16, abs(length(q) - rad));
         let fade = (1.0 - prog) * (1.0 - prog);
-        hitEmissive += mix(cAccent, cGold, 0.52) * ring * fade * 0.72;
+        let wash = (1.0 - smoothstep(0.10, 0.48, length(q))) * 0.35;
+        hitEmissive += mix(cDoneTrail, cIvory, 0.30) * (ring * 0.95 + wash) * fade;
       }
 
       // Inlaid Path Channels connecting center -> open seams (for the 4 directions)
@@ -355,6 +378,7 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
       var anySatPath : bool = false;
       var anyErrPath : bool = false;
       var maxPulse : f32 = 0.0;
+      var maxFlash : f32 = 0.0;
 
       for (var d : i32 = 0; d < 4; d = d + 1) {
         let ei = edgeIdxBetween(cols, rows, cc, rr, d + 1);
@@ -373,44 +397,51 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
           anyPath = true;
           let segEnd = endPt * clamp(eAnim, 0.0, 1.0);
           let dSeg = sdSegment(q, vec2<f32>(0.0, 0.0), segEnd);
-          let outerCh = 1.0 - smoothstep(0.088, 0.125, dSeg);
-          let innerCh = 1.0 - smoothstep(0.048, 0.082, dSeg);
-          let glowCh = 1.0 - smoothstep(0.06, 0.21, dSeg);
+          let outerCh = 1.0 - smoothstep(0.095, 0.132, dSeg);
+          let innerCh = 1.0 - smoothstep(0.052, 0.088, dSeg);
+          let coreCh  = 1.0 - smoothstep(0.014, 0.036, dSeg);
+          let glowCh  = 1.0 - smoothstep(0.06, 0.23, dSeg);
 
-          var chCol = cAccent;
+          var chCol = cActiveTrail;
+          var coreTint = mix(cIvory, cActiveTrail, 0.28);
           if ((eFlags & 4) != 0) {
             chCol = cCrimson;
+            coreTint = mix(cIvory, cCrimson, 0.35);
             anyErrPath = true;
           } else if ((eFlags & 64) != 0 || (eFlags & 32) != 0) {
-            chCol = mix(cAccent, cGold, 0.55);
+            chCol = cDoneTrail;
+            coreTint = mix(cIvory, cDoneTrail, 0.18);
             anySatPath = true;
           }
 
           // Travelling footstep pulse along edge
-          let isCellA = (d == 1 || d == 2); // East or South means this cell is CellA
+          let isCellA = (d == 1 || d == 2);
           let alongHalf = clamp(dot(q, endPt) / 0.25, 0.0, 1.0) * 0.5;
           let tAlong = select(1.0 - alongHalf, alongHalf, isCellA);
           let pulse = stepFlowPulse(flow, tAlong, mTime) * motion;
           maxPulse = max(maxPulse, pulse);
+          maxFlash = max(maxFlash, eFlash);
 
-          floorCol = mix(floorCol, cFrame * 0.22, outerCh * 0.85);
+          let flashBoost = clamp(eFlash, 0.0, 1.0);
+          floorCol = mix(floorCol, cFrame * 0.20, outerCh * 0.88);
           floorCol = mix(floorCol, chCol, innerCh * 0.96);
-          hitEmissive += chCol * (innerCh * 0.36 + glowCh * 0.16 + eFlash * innerCh * 0.45);
-          hitEmissive += mix(cIvory, cGold, 0.45) * innerCh * pulse * 0.72;
+          floorCol = mix(floorCol, coreTint, coreCh * select(0.55, 0.82, anySatPath));
+          hitEmissive += chCol * (innerCh * select(0.38, 0.54, anySatPath) + glowCh * select(0.18, 0.28, anySatPath));
+          hitEmissive += mix(cIvory, chCol, 0.25) * innerCh * (pulse * 0.75 + flashBoost * 0.95);
         }
 
         // Exit outward channel stub when Exit cell has its incoming link connected
         if ((cFlags & 2) != 0 && d + 1 == exitDir && deg >= 1) {
           let dStub = sdSegment(q, vec2<f32>(0.0, 0.0), endPt);
-          let outS = 1.0 - smoothstep(0.085, 0.12, dStub);
-          let inS = 1.0 - smoothstep(0.048, 0.08, dStub);
-          let stubCol = select(mix(cEmerald, cGold, 0.35), cCrimson, (cFlags & 8) != 0);
-          floorCol = mix(floorCol, cFrame * 0.22, outS * 0.85);
+          let outS = 1.0 - smoothstep(0.092, 0.128, dStub);
+          let inS = 1.0 - smoothstep(0.052, 0.086, dStub);
+          let stubCol = select(mix(cEmerald, cDoneTrail, 0.45), cCrimson, (cFlags & 8) != 0);
+          floorCol = mix(floorCol, cFrame * 0.20, outS * 0.88);
           floorCol = mix(floorCol, stubCol, inS * 0.96);
-          hitEmissive += stubCol * inS * 0.45;
+          hitEmissive += stubCol * inS * 0.56;
         }
 
-        // Visual-only Hint bridge, Hover seam, Manual X, and Auto-Crossout dot
+        // Visual-only Hint bridge, Hover seam, subtle desktop X note, and Auto-Crossout dot
         let eq = q - endPt;
         let dMid = length(eq);
         if (eKind == 0) {
@@ -419,48 +450,50 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
             let hMask = 1.0 - smoothstep(0.055, 0.105, dHint);
             let hCol = select(cCrimson, cGold, (eFlags & 8) != 0);
             let hBoost = 0.75 + 0.45 * sin(hintPulse * 24.0);
-            floorCol = mix(floorCol, hCol, hMask * 0.72);
-            hitEmissive += hCol * hMask * 0.85 * hBoost;
+            floorCol = mix(floorCol, hCol, hMask * 0.76);
+            hitEmissive += hCol * hMask * 0.88 * hBoost;
           } else if ((eFlags & 2) != 0 && eState != 1 && dMid < 0.22) {
             let hovM = 1.0 - smoothstep(0.06, 0.14, dMid);
             floorCol = mix(floorCol, cGold, hovM * 0.45);
             hitEmissive += cGold * hovM * 0.24;
           }
 
-          if (dMid < 0.18) {
+          if (dMid < 0.16) {
             if (eState == 2) {
-              // Crisp manual X seam mark
-              let arm : f32 = 0.085;
+              // Subtle recessed slate-bronze desktop seam tick (never glaring white clutter)
+              let arm : f32 = 0.064;
               let dx1 = sdSegment(eq, vec2<f32>(-arm, -arm), vec2<f32>(arm, arm));
               let dx2 = sdSegment(eq, vec2<f32>(-arm, arm), vec2<f32>(arm, -arm));
               let dX = min(dx1, dx2);
-              let outM = 1.0 - smoothstep(0.024, 0.042, dX);
-              let inM = 1.0 - smoothstep(0.013, 0.025, dX);
-              floorCol = mix(floorCol, cFrame * 0.18, outM * 0.82);
-              floorCol = mix(floorCol, cIvory, inM * 0.94);
+              let inM = 1.0 - smoothstep(0.014, 0.028, dX);
+              floorCol = mix(floorCol, mix(cFrame * 0.22, cCopper * 0.65, 0.45), inM * 0.78);
             } else if (eState == 0 && (eFlags & 1) != 0) {
               // Subtle Auto-Crossout pin dot
-              let dotM = 1.0 - smoothstep(0.028, 0.048, dMid);
-              floorCol = mix(floorCol, cFrame * 0.24, dotM * 0.72);
+              let dotM = 1.0 - smoothstep(0.025, 0.044, dMid);
+              floorCol = mix(floorCol, cFrame * 0.24, dotM * 0.62);
             }
           }
         }
       }
 
-      // Luminous center stepping pip on visited empty cells
+      // Smooth rounded junction hub + luminous stepping pip on visited empty cells
       if (cKind == 0 && anyPath) {
         let dPip = length(q);
-        let pipOut = 1.0 - smoothstep(0.115, 0.155, dPip);
-        let pipIn = 1.0 - smoothstep(0.055, 0.095, dPip);
-        var pipCol = mix(cIvory, cAccent, 0.35);
+        let hubOut = 1.0 - smoothstep(0.105, 0.145, dPip);
+        let pipIn = 1.0 - smoothstep(0.056, 0.092, dPip);
+        var hubCol = cActiveTrail;
+        var pipCol = mix(cIvory, cActiveTrail, 0.25);
         if (anyErrPath || (cFlags & 8) != 0) {
-          pipCol = cCrimson;
+          hubCol = cCrimson;
+          pipCol = mix(cIvory, cCrimson, 0.35);
         } else if (anySatPath || (cFlags & 4) != 0) {
-          pipCol = mix(cGold, cIvory, 0.35);
+          hubCol = cDoneTrail;
+          pipCol = mix(cIvory, cDoneTrail, 0.20);
         }
-        floorCol = mix(floorCol, cFrame * 0.22, pipOut * 0.82);
+        floorCol = mix(floorCol, cFrame * 0.20, hubOut * 0.86);
+        floorCol = mix(floorCol, hubCol, (1.0 - smoothstep(0.068, 0.102, dPip)) * 0.94);
         floorCol = mix(floorCol, pipCol, pipIn * 0.96);
-        hitEmissive += pipCol * pipIn * (0.38 + maxPulse * 0.55);
+        hitEmissive += pipCol * pipIn * (0.42 + maxPulse * 0.55 + clamp(maxFlash, 0.0, 1.0) * 0.70);
       }
 
       // One-Way Chevron inlay on empty cell
@@ -473,12 +506,11 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
         var chGlow = cGold * 0.22;
         if ((cFlags & 8) != 0) {
           chTint = cCrimson;
-          chGlow = cCrimson * 0.65;
+          chGlow = cCrimson * 0.68;
         } else if ((cFlags & 4) != 0) {
-          chTint = mix(cGold, cIvory, 0.35);
-          chGlow = cGold * 0.48;
+          chTint = mix(cDoneTrail, cIvory, 0.35);
+          chGlow = cDoneTrail * 0.52;
         }
-        // Subtle outgoing rim notch on the pointed edge
         let notchD = sdBox2(rq - vec2<f32>(0.44, 0.0), vec2<f32>(0.035, 0.11));
         let notchM = 1.0 - smoothstep(0.0, 0.022, notchD);
         floorCol = mix(floorCol, cFrame * 0.16, chevOut * 0.84);
@@ -486,55 +518,75 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
         hitEmissive += chGlow * max(chevIn, notchM * 0.7);
       }
 
-      // Numbered Relay Medallion (1..7) + optional Guided Start Emblem
+      // Numbered Relay Medallion (1..7) + Segmented Step-Progress Ring + Guided Start Emblem
       if (cKind == 1 && cVal >= 1 && cVal <= 7) {
         let rDisk = length(q);
         let isStart = (cFlags & 1) != 0;
         let isSat = (cFlags & 4) != 0;
         let isErr = (cFlags & 8) != 0;
 
-        // Medallion disk base + metallic ring
-        let outerShadow = 1.0 - smoothstep(0.34, 0.40, rDisk);
-        let diskMask = 1.0 - smoothstep(0.32, 0.355, rDisk);
-        let rimMask = (1.0 - smoothstep(0.285, 0.325, rDisk)) * (1.0 - smoothstep(0.255, 0.285, 0.56 - rDisk));
-        let ringDist = abs(rDisk - 0.31);
-        let ringMask = 1.0 - smoothstep(0.020, 0.038, ringDist);
+        // 3D domed medallion disk base
+        let outerShadow = 1.0 - smoothstep(0.36, 0.43, rDisk);
+        let diskMask = 1.0 - smoothstep(0.325, 0.36, rDisk);
+        let bevelGrad = mix(1.16, 0.84, smoothstep(-0.28, 0.32, q.y));
 
-        var diskCol = mix(cPlate * 1.12, cDeck * 0.78, 0.45);
-        var ringCol = mix(cGold, cCopper, 0.30);
+        var diskCol = mix(cPlate * 1.10, cDeck * 0.72, 0.48) * bevelGrad;
+        var ringBase = mix(cFrame * 0.34, cCopper * 0.55, 0.42);
+        var ringLit = cActiveTrail;
         var digCol = cIvory;
         var medGlow = vec3<f32>(0.0);
 
         if (isErr) {
-          ringCol = cCrimson;
-          digCol = cCrimson;
-          medGlow = cCrimson * 0.48;
+          diskCol = mix(diskCol, cCrimson * 0.42, 0.32);
+          ringBase = cCrimson * 0.55;
+          ringLit = cCrimson;
+          digCol = mix(cIvory, cCrimson, 0.45);
+          medGlow = cCrimson * 0.55;
         } else if (isSat) {
-          diskCol = mix(diskCol, mix(cAccent, cGold, 0.40) * 0.65, 0.34);
-          ringCol = mix(cGold, cAccent, 0.38);
-          digCol = mix(cGold, cIvory, 0.45);
-          medGlow = ringCol * 0.42;
+          diskCol = mix(diskCol, cDoneTrail * 0.58, 0.36);
+          ringBase = cDoneTrail;
+          ringLit = mix(cDoneTrail, cIvory, 0.22);
+          digCol = mix(cIvory, cDoneTrail, 0.25);
+          medGlow = cDoneTrail * 0.52;
         } else if (isStart) {
-          diskCol = mix(diskCol, cGold * 0.55, 0.22);
-          ringCol = mix(cGold, cIvory, 0.25);
-          medGlow = cGold * 0.26;
+          diskCol = mix(diskCol, cGold * 0.52, 0.22);
+          ringBase = mix(cGold * 0.65, cCopper * 0.55, 0.35);
+          medGlow = cGold * 0.24;
         }
 
-        floorCol = mix(floorCol, cFrame * 0.14, outerShadow * 0.62);
+        // Segmented step-progress ring around the medallion (cVal discrete arcs!)
+        let ringDist = abs(rDisk - 0.315);
+        let ringBand = 1.0 - smoothstep(0.022, 0.040, ringDist);
+        // Angle clockwise from top (-Z) in [0, 1)
+        let ang = fract((atan2(q.x, -q.y) / TWO_PI) + 1.0);
+        let segF = ang * f32(cVal);
+        let segIdx = i32(floor(segF));
+        let segLocal = fract(segF);
+        let gapHalf = select(0.075, 0.0, cVal == 1 || isSat);
+        let segMask = smoothstep(gapHalf, gapHalf + 0.035, segLocal) * (1.0 - smoothstep(1.0 - gapHalf - 0.035, 1.0 - gapHalf, segLocal));
+        let isSegLit = isSat || (segIdx < stepOrDrawn);
+        let segCol = select(ringBase, ringLit, isSegLit);
+
+        floorCol = mix(floorCol, cFrame * 0.12, outerShadow * 0.68);
         floorCol = mix(floorCol, diskCol, diskMask * 0.96);
-        floorCol = mix(floorCol, ringCol, max(ringMask, rimMask * 0.2) * 0.94);
-        hitEmissive += medGlow * ringMask;
+        hitEmissive *= (1.0 - diskMask * 0.88);
+        floorCol = mix(floorCol, cFrame * 0.18, ringBand * (1.0 - segMask) * 0.85);
+        floorCol = mix(floorCol, segCol, ringBand * segMask * 0.96);
+        if (isSegLit) {
+          let litGlow = select(cActiveTrail * 0.42, medGlow, isSat || isErr);
+          hitEmissive += litGlow * ringBand * segMask;
+        }
 
         // Guided Start double outer collar + cardinal brass diamonds
         if (isStart) {
-          let collar = 1.0 - smoothstep(0.015, 0.030, abs(rDisk - 0.395));
+          let collar = 1.0 - smoothstep(0.015, 0.030, abs(rDisk - 0.405));
           let dDiam = min(
-            min(length(q - vec2<f32>(0.0, -0.395)), length(q - vec2<f32>(0.0, 0.395))),
-            min(length(q - vec2<f32>(-0.395, 0.0)), length(q - vec2<f32>(0.395, 0.0))),
+            min(length(q - vec2<f32>(0.0, -0.405)), length(q - vec2<f32>(0.0, 0.405))),
+            min(length(q - vec2<f32>(-0.405, 0.0)), length(q - vec2<f32>(0.405, 0.0))),
           );
           let diamM = 1.0 - smoothstep(0.028, 0.048, dDiam);
-          floorCol = mix(floorCol, cGold, max(collar * 0.82, diamM) * 0.95);
-          hitEmissive += cGold * max(collar * 0.42, diamM * 0.65);
+          floorCol = mix(floorCol, cGold, max(collar * 0.85, diamM) * 0.96);
+          hitEmissive += cGold * max(collar * 0.44, diamM * 0.68);
         }
 
         // Crisp SDF numeral 1..7
@@ -542,33 +594,71 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
         let dDig = sdStepsDigit(dq, cVal);
         let dHalo = 1.0 - smoothstep(0.072, 0.125, dDig);
         let dFill = 1.0 - smoothstep(0.038, 0.072, dDig);
-        floorCol = mix(floorCol, cFrame * 0.12, dHalo * 0.85);
+        floorCol = mix(floorCol, cFrame * 0.10, dHalo * 0.88);
         floorCol = mix(floorCol, digCol, dFill * 0.98);
-        hitEmissive += medGlow * dFill * 0.85;
+        hitEmissive += medGlow * dFill * 0.78;
       }
 
-      // Active drag tip live step-count badge (1..7) — purely causal!
-      if (dragActive && (cFlags & 64) != 0 && cKind == 0) {
-        let tipRing = 1.0 - smoothstep(0.018, 0.036, abs(length(q) - 0.24));
-        floorCol = mix(floorCol, cGold, tipRing * 0.85);
-        hitEmissive += cGold * tipRing * 0.55;
-        let liveStep = select(stepIdx, dragSteps, dragSteps > 0);
-        if (liveStep >= 1 && liveStep <= 7) {
-          let bq = vec2<f32>(q.x - 0.23, -(q.y + 0.23)) * 5.2;
-          let bDisk = 1.0 - smoothstep(0.46, 0.58, length(bq));
-          let dS = sdStepsDigit(bq, liveStep);
-          let sFill = 1.0 - smoothstep(0.055, 0.105, dS);
-          floorCol = mix(floorCol, cFrame * 0.16, bDisk * 0.90);
-          floorCol = mix(floorCol, cGold, sFill * 0.98);
-          hitEmissive += cGold * sFill * 0.60;
+      // Always-visible Remaining-Moves Tip Badge on open empty strand tips!
+      // tipBadge: 1..7 = moves remaining; 10 = 0 left (ready to land on Number!); 11 = 0 left DEAD END / overshot; -1..-7 = steps back from Exit
+      if (cKind == 0 && tipBadge != 0) {
+        let rTip = length(q);
+        let isReadyZero = tipBadge == 10;
+        let isDeadEnd = tipBadge == 11;
+        let isFromExit = tipBadge < 0;
+        let showDigit = select(select(abs(tipBadge), 0, isReadyZero), 11, isDeadEnd);
+
+        let pulseW = 0.85 + 0.18 * sin(mTime * 4.5 * motion);
+        var badgeRing = cActiveTrail;
+        var badgeBg = mix(cFrame * 0.18, cDeck * 0.36, 0.40);
+        var badgeGlyph = cIvory;
+        var badgeGlow = cActiveTrail * 0.36;
+
+        if (isDeadEnd) {
+          badgeRing = cCrimson;
+          badgeBg = mix(cFrame * 0.16, cCrimson * 0.34, 0.52);
+          badgeGlyph = cIvory;
+          badgeGlow = cCrimson * 0.80 * pulseW;
+        } else if (isReadyZero) {
+          badgeRing = cEmerald;
+          badgeBg = mix(cFrame * 0.16, cEmerald * 0.32, 0.44);
+          badgeGlyph = mix(cIvory, cDoneTrail, 0.25);
+          badgeGlow = cEmerald * 0.72 * pulseW;
+        } else if (isFromExit) {
+          badgeRing = mix(cEmerald, cActiveTrail, 0.35);
+          badgeGlow = cEmerald * 0.44;
         }
+
+        let bShad = 1.0 - smoothstep(0.25, 0.31, rTip);
+        let bFill = 1.0 - smoothstep(0.22, 0.25, rTip);
+        let bRing = 1.0 - smoothstep(0.018, 0.036, abs(rTip - 0.235));
+
+        floorCol = mix(floorCol, cFrame * 0.10, bShad * 0.78);
+        floorCol = mix(floorCol, badgeBg, bFill * 0.98);
+        hitEmissive *= (1.0 - bFill * 0.92);
+        floorCol = mix(floorCol, badgeRing, bRing * 0.98);
+        hitEmissive += badgeGlow * bRing;
+
+        let bq = vec2<f32>(q.x, -q.y) * 3.30;
+        let dS = sdStepsDigit(bq, showDigit);
+        let sFill = 1.0 - smoothstep(0.036, 0.068, dS);
+        floorCol = mix(floorCol, badgeGlyph, sFill * 0.98);
+        hitEmissive += badgeGlow * sFill * 0.35;
+      }
+
+      // Active drag highlight halo on dragged tip
+      if (dragActive && (cFlags & 64) != 0 && cKind == 0) {
+        let dragHalo = 1.0 - smoothstep(0.016, 0.034, abs(length(q) - 0.31));
+        let haloCol = select(cGold, cCrimson, (cFlags & 8) != 0);
+        floorCol = mix(floorCol, haloCol, dragHalo * 0.78);
+        hitEmissive += haloCol * dragHalo * 0.52;
       }
 
       // Victory radial wave
       if (phase == 1 && shockProg > 0.001 && shockProg < 0.99) {
         let waveRad = shockProg * (max(halfW, halfH) * 2.4);
         let ring = 1.0 - smoothstep(0.0, 0.36, abs(length(lp) - waveRad));
-        hitEmissive += mix(cAccent, cGold, 0.45) * ring * (1.0 - shockProg) * 0.52;
+        hitEmissive += mix(cDoneTrail, cEmerald, 0.35) * ring * (1.0 - shockProg) * 0.65;
       }
 
       hitAlbedo = floorCol;

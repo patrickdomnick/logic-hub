@@ -60,12 +60,15 @@ type Engine struct {
 	AlertTimer     float32
 
 	// Progress & animation timers
-	ProgressDone  int
-	ProgressTotal int
-	ActiveLinks   int
-	ShockProgress float32
-	VictoryTimer  float32
-	Settled       bool
+	ProgressDone   int
+	ProgressTotal  int
+	ActiveLinks    int
+	LastStepNum    int
+	LastStepTarget int
+	PrevErrorCount int
+	ShockProgress  float32
+	VictoryTimer   float32
+	Settled        bool
 
 	// Undo stack
 	UndoStack [MaxUndo]UndoSnapshot
@@ -251,6 +254,9 @@ func (e *Engine) applyGenerated(gen *BoardGen) {
 	e.AlertKind = AlertNone
 	e.AlertTimer = 0
 	e.UndoCount = 0
+	e.LastStepNum = 0
+	e.LastStepTarget = 0
+	e.PrevErrorCount = 0
 	e.ShockProgress = 0
 	e.VictoryTimer = 0
 	e.Settled = false
@@ -290,6 +296,9 @@ func (e *Engine) RestartLevel() {
 	e.AlertKind = AlertNone
 	e.AlertTimer = 0
 	e.UndoCount = 0
+	e.LastStepNum = 0
+	e.LastStepTarget = 0
+	e.PrevErrorCount = 0
 	e.ShockProgress = 0
 	e.VictoryTimer = 0
 	e.Settled = false
@@ -338,7 +347,8 @@ func (e *Engine) ComputeHint() int {
 	return edgeIdx
 }
 
-// recomputeBoard evaluates causal board state, auto-crossout, satisfaction flashes, and victory.
+// recomputeBoard evaluates causal board state, auto-crossout, stale cross cleanup,
+// satisfaction waves, mistake audio, and victory.
 func (e *Engine) recomputeBoard(emitAudio bool) {
 	var prevSat [MaxCells]bool
 	for i := 0; i < e.CellCount; i++ {
@@ -363,18 +373,44 @@ func (e *Engine) recomputeBoard(emitAudio bool) {
 		e.Edges[ei].AutoCross = false
 	}
 
+	// Auto-clear any stale manual × marks on seams whose adjacent cell is now at max degree
+	// (so stray × crosses never linger on completed or closed-off tiles).
+	for ei := 0; ei < e.EdgeCount; ei++ {
+		if e.Edges[ei].State == EdgeManualCross {
+			ca, cb := e.Edges[ei].CellA, e.Edges[ei].CellB
+			if e.cellAtMaxDegree(ca) || e.cellAtMaxDegree(cb) || a.Solved {
+				e.Edges[ei].State = EdgeEmpty
+			}
+		}
+	}
+
+	var newlySatNums [MaxCells]bool
 	newlySatisfied := false
 	for i := 0; i < e.CellCount; i++ {
 		e.Cells[i].Satisfied = a.CellSatisfied[i]
 		e.Cells[i].ErrorFlag = a.CellError[i]
 		e.Cells[i].MatchedSteps = a.CellMatched[i]
+		e.Cells[i].DrawnSteps = a.CellDrawnSteps[i]
 		e.Cells[i].StepIndex = a.CellStepIdx[i]
+		e.Cells[i].TipBadge = a.CellTipBadge[i]
 		e.Cells[i].Visited = a.CellVisited[i]
 		e.Cells[i].PathOrder = a.CellOrder[i]
 		if e.Cells[i].Kind == CellNumber && e.Cells[i].Satisfied && !prevSat[i] {
-			e.Cells[i].SatFlashTimer = 0.65
+			e.Cells[i].SatFlashTimer = 0.85
+			newlySatNums[i] = true
 			newlySatisfied = true
 		}
+	}
+
+	// Cascading golden flash wave along every edge of any newly completed leg!
+	if newlySatisfied {
+		for ei := 0; ei < e.EdgeCount; ei++ {
+			owner := a.EdgeLegOwner[ei]
+			if owner >= 0 && owner < MaxCells && newlySatNums[owner] {
+				e.Edges[ei].FlashTimer = 0.85
+			}
+		}
+		e.Settled = false
 	}
 
 	// Auto-Crossout: dot unused open seams around cells already at max degree
@@ -395,8 +431,12 @@ func (e *Engine) recomputeBoard(emitAudio bool) {
 	e.ProgressTotal = a.TotalNums
 	e.ActiveLinks = a.ActiveLinks
 
-	// Refresh live drag step-counter readout
+	// Refresh live drag step-counter readout and step audio pitch cue
 	e.refreshDragStepReadout()
+	if e.DragStepCount > 0 {
+		e.LastStepNum = e.DragStepCount
+		e.LastStepTarget = e.DragTargetClue
+	}
 
 	// Clear active hint once the player follows it
 	if e.HintEdge >= 0 {
@@ -408,7 +448,11 @@ func (e *Engine) recomputeBoard(emitAudio bool) {
 		}
 	}
 
-	// Emit soft-warning alerts on newly created rule conflicts
+	// Emit unmistakable audio + HUD alert whenever a move introduces a rule conflict or dead end
+	hasAnyError := a.HasLoop || a.HasChevronErr || a.HasWrongSteps || a.HasDeadEnd
+	newErrorTriggered := hasAnyError && a.ErrorCount > e.PrevErrorCount
+	e.PrevErrorCount = a.ErrorCount
+
 	if emitAudio {
 		if a.HasLoop {
 			e.setAlert(AlertClosedLoop)
@@ -416,9 +460,14 @@ func (e *Engine) recomputeBoard(emitAudio bool) {
 			e.setAlert(AlertChevron)
 		} else if a.HasWrongSteps {
 			e.setAlert(AlertWrongSteps)
+		} else if a.HasDeadEnd {
+			e.setAlert(AlertDeadEnd)
 		} else if e.AlertKind >= AlertWrongSteps {
 			e.AlertKind = AlertNone
 			e.AlertTimer = 0
+		}
+		if newErrorTriggered {
+			e.AudioBlockedSeq++
 		}
 	}
 
@@ -434,10 +483,13 @@ func (e *Engine) recomputeBoard(emitAudio bool) {
 		e.AlertKind = AlertNone
 		e.AlertTimer = 0
 		e.ShockProgress = 0.001
-		e.VictoryTimer = 1.6
+		e.VictoryTimer = 1.8
 		for ei := 0; ei < e.EdgeCount; ei++ {
 			e.Edges[ei].OnVictory = e.Edges[ei].State == EdgePath
 			e.Edges[ei].AutoCross = false
+			if e.Edges[ei].State == EdgePath {
+				e.Edges[ei].FlashTimer = 0.95
+			}
 		}
 		if emitAudio {
 			e.AudioVictorySeq++
