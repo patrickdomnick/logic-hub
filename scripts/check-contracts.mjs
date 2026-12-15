@@ -103,6 +103,24 @@ if ([trHeader, trMaxCells, trMaxVerts, trMaxEdges].some((v) => v === null)) {
   checkWgslStructFloats(trailsWgsl, 'src/games/trails/shader.wgsl', trSceneFloats, /:\s*array<EdgeItem,\s*(\d+)>/);
 }
 
+const stepsTypes = readText('sim/games/steps/types.go');
+const stepsIndex = readText('src/games/steps/index.ts');
+const stepsWgsl = readText('src/games/steps/shader.wgsl');
+const stHeader = extractConst(stepsTypes, 'SceneHeaderFloats');
+const stMaxGridDim = extractConst(stepsTypes, 'MaxGridDim');
+const stMaxCells = stMaxGridDim !== null ? stMaxGridDim * stMaxGridDim : null;
+const stMaxEdges = stMaxGridDim !== null ? 2 * stMaxGridDim * (stMaxGridDim - 1) : null;
+if ([stHeader, stMaxCells, stMaxEdges].some((v) => v === null)) {
+  errors.push('ABI check failed: missing Go scene layout constants in sim/games/steps/types.go.');
+} else {
+  const stSceneFloats = stHeader + 6 * 4 + stMaxCells * 8 + stMaxEdges * 8;
+  const stTsFloats = extractConst(stepsIndex, 'STEPS_SCENE_FLOATS');
+  if (stTsFloats !== stSceneFloats) {
+    errors.push(`ABI mismatch: sim/games/steps/types.go packs ${stSceneFloats} floats, src/games/steps/index.ts declares ${stTsFloats}.`);
+  }
+  checkWgslStructFloats(stepsWgsl, 'src/games/steps/shader.wgsl', stSceneFloats, /:\s*array<(?:CellItem|EdgeItem),\s*(\d+)>/);
+}
+
 // 2. WGSL Reserved Keywords & Color-Space Pitfall Guard (common.wgsl + every game shader.wgsl)
 const reservedKeywords = [
   'meta', 'ref', 'self', 'target', 'type', 'using', 'virtual', 'yield',
@@ -169,7 +187,7 @@ for (const asset of ['./manifest.webmanifest', './icon.svg', './apple-touch-icon
   }
 }
 const swJs = readText('public/sw.js');
-for (const wasmAsset of ['./games/bridges.wasm', './games/chambers.wasm', './games/trails.wasm']) {
+for (const wasmAsset of ['./games/bridges.wasm', './games/chambers.wasm', './games/trails.wasm', './games/steps.wasm']) {
   if (!swJs.includes(`'${wasmAsset}'`) && !swJs.includes(`"${wasmAsset}"`)) {
     errors.push(`Portability check failed: public/sw.js must precache "${wasmAsset}".`);
   }
@@ -201,6 +219,7 @@ const seedChecks = [
   { game: 'bridges', typesSrc: bridgesTypes, seedsPath: 'sim/games/bridges/seeds.go', pattern: /\{Cols:\s*\d+/g },
   { game: 'chambers', typesSrc: chambersTypes, seedsPath: 'sim/games/chambers/seeds.go', pattern: /\{GridN:\s*\d+/g },
   { game: 'trails', typesSrc: trailsTypes, seedsPath: 'sim/games/trails/seeds.go', pattern: /\{GridN:\s*\d+/g },
+  { game: 'steps', typesSrc: stepsTypes, seedsPath: 'sim/games/steps/seeds.go', pattern: /\{Cols:\s*\d+/g },
 ];
 for (const sc of seedChecks) {
   const curatedCount = extractConst(sc.typesSrc, 'CuratedCount');

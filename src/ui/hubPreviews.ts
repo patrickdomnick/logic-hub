@@ -23,6 +23,14 @@ export function buildGameGlyphSvg(gameId: string): string {
       <polygon points="22,18.5 23.6,21 26.5,22 23.6,23 22,25.5 20.4,23 17.5,22 20.4,21" fill="currentColor"/>
     </svg>`;
   }
+  if (gameId === 'steps') {
+    return `<svg viewBox="0 0 32 32" class="hub-tab-glyph" aria-hidden="true">
+      <polyline points="7,23 7,9 16,9 16,22 25,22 25,10" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="7" cy="23" r="3.8" fill="#f3efe6" stroke="currentColor" stroke-width="1.5"/>
+      <circle cx="16" cy="9" r="2.2" fill="currentColor"/>
+      <rect x="22.8" y="6" width="4.4" height="4.4" rx="1" fill="#34d399"/>
+    </svg>`;
+  }
   return `<svg viewBox="0 0 32 32" class="hub-tab-glyph" aria-hidden="true">
     <polyline points="7,7 25,7 25,16 16,16 16,25 7,25 7,7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
     <text x="12" y="15.5" font-size="7.5" font-weight="800" fill="currentColor" text-anchor="middle">3</text>
@@ -53,6 +61,24 @@ export function buildGamePreviewSvg(gameId: string): string {
       <text x="102" y="72" text-anchor="middle" font-size="10" font-weight="800" fill="#121824">1</text>
       <circle cx="136" cy="68" r="10" fill="#f3efe6" stroke="#64748b" stroke-width="1.5"/>
       <text x="136" y="72" text-anchor="middle" font-size="10" font-weight="800" fill="#121824">1</text>
+    </svg>`;
+  }
+
+  if (gameId === 'steps') {
+    return `<svg viewBox="0 0 168 96" class="hub-preview-svg" aria-hidden="true">
+      <rect x="3" y="3" width="162" height="90" rx="10" fill="#131926" stroke="#c89d54" stroke-opacity="0.48" stroke-width="1.5"/>
+      <path d="M24 18 H144 V78 H24 Z M72 38 H96 V58 H72 Z" fill="#1e293d" fill-rule="evenodd" stroke="#c89d54" stroke-opacity="0.65" stroke-width="1.6"/>
+      <rect x="74" y="40" width="20" height="16" rx="2" fill="#0f1522" stroke="#c89d54" stroke-opacity="0.5" stroke-width="1"/>
+      <polyline points="38,66 38,30 62,30 106,30 106,66 132,66 132,30 145,30" fill="none" stroke="#4fd1c5" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <polyline class="pv-pulse" pathLength="100" points="38,66 38,30 62,30 106,30 106,66 132,66 132,30 145,30" fill="none" stroke="#fff7d6" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="38" cy="66" r="10" fill="#1c2638" stroke="#f6c15c" stroke-width="2.2"/>
+      <text x="38" y="70" text-anchor="middle" font-size="11" font-weight="800" fill="#fff7d6">2</text>
+      <circle cx="62" cy="30" r="3.4" fill="#fff7d6"/>
+      <circle cx="106" cy="30" r="9.5" fill="#1c2638" stroke="#4fd1c5" stroke-width="2"/>
+      <text x="106" y="34" text-anchor="middle" font-size="11" font-weight="800" fill="#f3efe6">3</text>
+      <circle cx="106" cy="66" r="3.4" fill="#fff7d6"/>
+      <circle cx="132" cy="66" r="3.4" fill="#fff7d6"/>
+      <rect x="142" y="22" width="6" height="16" rx="2" fill="#34d399"/>
     </svg>`;
   }
 

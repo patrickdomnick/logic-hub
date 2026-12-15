@@ -68,3 +68,10 @@ Search this file with `grep -n` rather than loading it whole. Add a dated delta 
 - Bridges courier orbs now turn back at each station's rim (`STATION_RADIUS_CELLS = 0.415`, lane-offset aware) instead of travelling into the station centre; timing and plinks unchanged.
 - Backdrop no longer jumps when the board changes: speeds were `time × f(progress)`, so every solved step teleported motes, ring glints and grid pulses. JS now integrates a tempo clock and eases board energy/celebration (`RenderUniforms.tempoSec/energy/celebrate`, uniform buffer 16 → 32 bytes); mote density fades instead of popping. Covered by `tests/unit/ambient-motion.test.mjs`.
 
+## 11. Game #4 — Steps (`steps`) (`2026-12-15`)
+- Added self-contained **Steps** WASM simulation (`sim/games/steps/` → `public/games/steps.wasm`, `SceneFloats = 1120`), WebGPU `O(1)` raytracer (`src/games/steps/shader.wgsl`), and client plugin (`src/games/steps/index.ts`).
+- Implemented *Schritt für Schritt* Hamiltonian relay-path rules (`1–7` numbers, outer-rim Exit doorway on an empty cell, optional Start badge on guided levels) plus 3 spatial mechanics: **Cutout Rooms & Basalt Roadblocks** (real sculpted silhouettes & hollow courtyards with brass trim + raised interior monoliths), **Partition Walls** (obsidian barrier beams), and **One-Way Chevrons** (mandatory outgoing tile arrows).
+- Curated 100 solver-verified unique-solution seeds (`sim/cmd/curate-steps` → `sim/games/steps/seeds.go`) following a **4-tier sawtooth difficulty curve** from narrow strips (`2×6 → 3×6`) up to `6×6` squares and sculpted `7×7` hollow courtyards, plus deterministic `101+` Endless and UTC Daily rotation.
+- Added free bidirectional cell-to-cell drag + backtrack-erase + tap-link toggle + `260ms` hold / right-click `×` seam marking, zero-spoiler live step counting & golden leg satisfaction ripples, crimson soft warnings on wrong-length legs / reversed chevrons / closed loops, toggleable Auto-Crossout, visual-only Hints, travelling step-pulse ambient motion, custom Hub SVG preview, ambient music key, Worker allowlist, PWA precache, and contract/unit/E2E coverage.
+
+

@@ -90,3 +90,27 @@ Inspired by *Wanderwege* (Slitherlink) with a **sawtooth (zig-zag) difficulty cu
   - **Live Guardrails**: Hard-block physical barriers, 3-way vertex branches, and over-filled clues; soft-warn on split/premature closed loops or missed Corner Beacons.
   - Zero-guessing deductive solver (`DeduceSolve` + `CountSolutions == 1`) backs all 100 curated boards and **visual-only Hints** (`hintKeys: {}`): golden glowing edge rail for forced trail additions or crimson highlight on wrong trails to remove, decaying smoothly back to 0-FPS idle.
 
+## 6. Game #4 — Steps (`steps`)
+Inspired by *Schritt für Schritt* (Step by Step) with sculpted architectural rooms, sawtooth difficulty progression (`2×6 → 6×6` & sculpted `7×7` courtyards), and zero-spoiler live step counting:
+- **Core Rules**:
+  1. Draw **one continuous, non-overlapping orthogonal path** visiting **every walkable empty tile** and **every numbered tile**, ending out through the **Exit doorway**.
+  2. Each **Number tile (`1–7`, no `0`s)** must travel through **exactly that many empty tiles** before landing on the next Number tile — or exiting through the **Exit doorway** (so the sum of all numbers always equals total walkable empty tiles).
+  3. **Exit Doorway**: Sits on an outer perimeter wall of a walkable empty tile (facing outward); stepping onto that Exit tile completes the final number's step count and exits.
+  4. **Guided Start Badge**: Early/intro levels mark the starting number directly with an inlaid Start emblem (degree capped at `1`); later levels remove the Start badge so the player deduces which number starts with zero rule changes.
+- **3 Spatial Mechanics**:
+  1. **Cutout Rooms & Basalt Roadblocks**: Outer notches (L/U/T floor plans) and hollow center courtyards (`CellVoid`) carve actual sculpted room silhouettes revealing the studio backdrop with mitered brass trim; isolated single-tile roadblocks (`CellBlock`) render as raised basalt monolith pillars inside the floor.
+  2. **Partition Walls**: Raised dark obsidian barrier beams between two adjacent walkable cells that the path cannot cross, carving crisp hallways and forced turns without losing walkable cells.
+  3. **One-Way Chevrons**: Mandatory outgoing directional brass arrows inlaid on empty tiles (pointing cleanly toward the outgoing rim); the path may enter from any other open side and must leave through the pointed edge.
+- **Sawtooth 4-Tier Progression (`2×6 → 6×6` & sculpted `7×7` courtyards) & 101+ Endless / Daily**:
+  - **Tier 1 (Levels 1–25 · Narrow Strips `2×6 → 3×6`, numbers `1–5`)**: Lv 1–9 Guided (`Start badge + guiding roadblocks`) → Lv 10–17 Start-free narrow + roadblocks → Lv 18–25 Pure `3×6` & first notched silhouettes.
+  - **Tier 2 (Levels 26–50 · Rooms & Courtyards `4×5 → 5×5`, numbers `1–6`)**: Debuts **Cutout Rooms / Hollow Courtyards** & **Partition Walls**; Lv 26–33 Guided (`Start badge` ease-in) → Lv 34–42 Start-free Courtyards + Walls → Lv 43–50 Pure/sculpted `5×5`.
+  - **Tier 3 (Levels 51–75 · Directed Halls `5×5 → 5×6`, numbers `1–7`)**: Debuts **One-Way Chevrons**; Lv 51–58 Guided (`Start badge + Chevrons`) → Lv 59–67 Start-free Chevrons + Walls + Courtyards → Lv 68–75 Pure/sculpted `5×6`.
+  - **Tier 4 (Levels 76–100 · Master Blueprints `5×6 → 6×6` & sculpted `7×7` courtyards, numbers `1–7`)**: Lv 76–82 Guided size ease-in → Lv 83–92 Start-free full mechanic mix → Lv 93–100 Start-free Master `6×6` & sculpted `7×7` finales.
+  - **Levels 101+ & Daily**: Deterministic Start-free rotation across `5×5–6×6` and sculpted `7×7` courtyards across all mechanic combinations.
+- **Controls, Live Causal Feedback, Guardrails & Visual-Only Solver Hints**:
+  - **Free Bidirectional Drag + Optional `×` Seam Marks**: Drag across adjacent walkable cells anywhere on the board (from a number, backwards from Exit, or in forced corners) to connect or backtrack-erase in 1 Undo step; tap a drawn link to toggle/remove; `260ms` hold or desktop right-click on a seam toggles manual `×` marks; `Z`/`U` Undo, `R` Reset, `H` Hint, `M` Mute, `Esc` Hub.
+  - **Live Step Feedback & Guardrails (Zero Spoilers)**: Hard-blocks walls, monoliths/voids, 3-way branches, and `>1` interior link on the Exit cell or marked Start tile. Shows live empty-step count along active drags, lights exact-length legs & satisfied numbers in gold with a celebratory ripple, soft-warns in crimson on wrong-length legs / reversed chevrons / closed loops, and supports toggleable **Auto-Crossout** dots on degree-2 cells (and degree-1 Exit / marked Start).
+  - **Visuals & Travelling Step Pulse (Ambient Motion)**: Inlaid floor channels with luminous stepping pips on visited empty tiles, glowing Exit doorway spilling soft light onto its tile, calm travelling step-pulses gliding along drawn paths (paused under Battery Saver for true 0-FPS idle), rising pentatonic step chimes during drags, and a bespoke **Steps** ambient score profile.
+  - Every curated, endless, and daily board is solver-verified uniquely solvable (`CountSolutions == 1`) with load-bearing mechanics and backed by **visual-only Hints** (`hintKeys: {}`): crimson pulse on wrong links to remove, or golden pulse on one forced connection to draw.
+
+

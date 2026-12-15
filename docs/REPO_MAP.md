@@ -71,3 +71,14 @@ One line per area: what owns what. For large files, `grep -n` for the symbol you
 - `sim/games/trails/specs.go`, `sim/games/trails/seeds.go`, `sim/cmd/curate-trails/main.go` — 100 curated sawtooth seeds (`3×3 → 6×6`), 101+ endless rotation, and UTC `YYYYMMDD` daily specs.
 - `sim/games/trails/engine.go`, `sim/games/trails/interactions.go`, `sim/games/trails/render_sync.go`, `sim/games/trails/cmd/wasm/main.go`, `sim/games/trails/trails_test.go` — Simulation engine, 1-tap/drag-trace/hold-`×`/right-click/undo/auto-crossout interactions, flat `float32` sync, WASM exports, and Go unit tests.
 - `src/games/trails/index.ts`, `src/games/trails/shader.wgsl` — Client plugin definition and `O(1)` neighborhood WebGPU WGSL raytracer (`SceneData` 1068 floats).
+
+### Steps Plugin (`sim/games/steps/`, `src/games/steps/`, `sim/cmd/curate-steps/`)
+
+- `sim/games/steps/types.go` — Scene buffer layout (`1120` floats), cell/edge kinds (`CellEmpty`, `CellNumber`, `CellBlock`, `CellVoid`, `EdgeOpen`, `EdgeWall`), spoiler-free flags, mechanics bitmask, and alert/hint enums.
+- `sim/games/steps/graph.go` — Grid cell/edge indexing, exterior void detection for Exit doorways, and zero-alloc spoiler-free causal leg/step-count analyzer (`analyzeBoard`).
+- `sim/games/steps/solver.go` — Zero-alloc backwards `uint64` bitmask solver (`CountSolutions` uniqueness prover + `ComputeNextHint` priority visual hint selector).
+- `sim/games/steps/generator.go` — Sculpted room silhouette & hollow courtyard builder, Warnsdorff Hamiltonian path generator, `1..7` clue partitioner, and counterexample-guided load-bearing Partition Wall & One-Way Chevron synthesizer.
+- `sim/games/steps/specs.go`, `sim/games/steps/seeds.go`, `sim/cmd/curate-steps/main.go` — 100 curated sawtooth seeds (`2×6 → 6×6` & sculpted `7×7` courtyards), `101+` endless rotation, and UTC `YYYYMMDD` daily specs.
+- `sim/games/steps/engine.go`, `sim/games/steps/interactions.go`, `sim/games/steps/render_sync.go`, `sim/games/steps/cmd/wasm/main.go`, `sim/games/steps/steps_test.go` — Simulation engine, bidirectional drag/backtrack/tap/hold-`×`/right-click/undo/auto-crossout interactions, live step readout, flat `float32` sync, WASM exports, and Go unit tests.
+- `src/games/steps/index.ts`, `src/games/steps/shader.wgsl` — Client plugin definition and `O(1)` WebGPU WGSL raytracer (`SceneData` 1120 floats) with sculpted room trim, hollow courtyards, basalt roadblocks, partition walls, one-way chevrons, glowing exit doorway, and travelling step pulses.
+

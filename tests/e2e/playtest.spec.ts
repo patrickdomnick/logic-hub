@@ -67,6 +67,7 @@ test('Mobile iPhone 16 portrait: direct resume, PWA assets, touch raycast, 0-FPS
     '/games/bridges.wasm',
     '/games/chambers.wasm',
     '/games/trails.wasm',
+    '/games/steps.wasm',
   ]) {
     expect((await request.get(asset)).status(), `Asset ${asset} status`).toBe(200);
   }
@@ -836,4 +837,137 @@ test('Trails: mobile portrait & desktop framing, tap/drag/hold controls, visual-
   expect(dErrors).toEqual([]);
   await dCtx.close();
 });
+
+test('Steps game (Mobile & Desktop): sculpted rooms, walls, chevrons, drag, hints, right-click × & 0 errors', async ({ page, browser }, testInfo) => {
+  test.setTimeout(180_000);
+  const errors = attachRuntimeGuards(page);
+
+  await page.goto('/');
+  await page.waitForFunction(() => Boolean(window.__GAME_TEST__), null, { timeout: 25_000 });
+  await page.evaluate(async () => {
+    await window.__GAME_TEST__!.selectGame('steps');
+    window.__GAME_TEST__!.startLevel(0);
+    await window.__GAME_TEST__!.stepTicks(6);
+  });
+  expect(await page.evaluate(() => window.__GAME_TEST__!.getActiveGameId())).toBe('steps');
+
+  // Tier 1 guided narrow strip: verify Start badge + Exit + contrast audit
+  const stLv1 = await page.evaluate(() => ({
+    snap: window.__GAME_TEST__!.getSnapshot(),
+    props: window.__GAME_TEST__!.getProps(),
+  }));
+  expect(stLv1.snap.gridCols).toBe(2);
+  expect(stLv1.props.some((p) => p.kind === 4)).toBe(true); // Exit doorway
+  expect(stLv1.props.some((p) => p.kind === 5)).toBe(true); // Guided Start badge
+  const stMobPng = await page.screenshot({ path: testInfo.outputPath('steps-mobile-lv1.png') });
+  expect(analyzePngPixels(stMobPng).contrastP95P05).toBeGreaterThan(0.15);
+
+  // Visual-only Hint highlights a forced connection with zero HUD hint text
+  const hintSnap = await page.evaluate(() => {
+    window.__GAME_TEST__!.hint();
+    return window.__GAME_TEST__!.stepTicks(4);
+  });
+  expect(hintSnap.hintCount).toBe(1);
+  expect(hintSnap.hintEdge).toBeGreaterThanOrEqual(0);
+  expect(hintSnap.hintAction).toBe(1);
+  await page.screenshot({ path: testInfo.outputPath('steps-hint.png') });
+
+  // Tap/connect that hinted edge, verify link count increments, then undo
+  const afterEdge = await page.evaluate((eIdx) => {
+    window.__GAME_TEST__!.cycleEdge(eIdx);
+    return window.__GAME_TEST__!.stepTicks(4);
+  }, hintSnap.hintEdge);
+  expect(afterEdge.activeEdges).toBe(1);
+
+  const afterUndo = await page.evaluate(() => {
+    window.__GAME_TEST__!.undo();
+    return window.__GAME_TEST__!.stepTicks(4);
+  });
+  expect(afterUndo.activeEdges).toBe(0);
+
+  // Tier 2 (Lv 34): Hollow Courtyard + Partition Walls (Start-free)
+  const lv34 = await page.evaluate(async () => {
+    window.__GAME_TEST__!.startLevel(33);
+    return {
+      snap: await window.__GAME_TEST__!.stepTicks(6),
+      props: window.__GAME_TEST__!.getProps(),
+    };
+  });
+  expect(lv34.snap.gridCols).toBe(5);
+  expect(lv34.props.some((p) => p.kind === 2)).toBe(true); // Partition Wall
+  expect(lv34.props.some((p) => p.kind === 5)).toBe(false); // Start-free
+  await page.screenshot({ path: testInfo.outputPath('steps-tier2-courtyard.png') });
+
+  // Tier 3 (Lv 59): Partition Walls + One-Way Chevrons
+  const lv59 = await page.evaluate(async () => {
+    window.__GAME_TEST__!.startLevel(58);
+    return {
+      snap: await window.__GAME_TEST__!.stepTicks(6),
+      props: window.__GAME_TEST__!.getProps(),
+    };
+  });
+  expect(lv59.props.some((p) => p.kind === 3)).toBe(true); // One-Way Chevron
+  await page.screenshot({ path: testInfo.outputPath('steps-tier3-chevrons.png') });
+
+  // Tier 4 (Lv 88): Sculpted 7x7 Master Courtyard
+  const lv88 = await page.evaluate(() => {
+    window.__GAME_TEST__!.startLevel(87);
+    return window.__GAME_TEST__!.stepTicks(6);
+  });
+  expect(lv88.gridCols).toBe(7);
+  expect(lv88.gridRows).toBe(7);
+  await page.screenshot({ path: testInfo.outputPath('steps-tier4-master.png') });
+
+  // Daily mode check
+  const dSnap = await page.evaluate(() => {
+    window.__GAME_TEST__!.startDaily(20261215);
+    return window.__GAME_TEST__!.stepTicks(6);
+  });
+  expect(dSnap.mode).toBe('daily');
+
+  const mobDiag = await page.evaluate(() => window.__GAME_TEST__!.getRendererDiagnostics());
+  expect(mobDiag?.validationErrors ?? []).toEqual([]);
+  expect(errors).toEqual([]);
+
+  // Desktop viewport (1280x800): sculpted courtyard framing, right-click × mark & keyboard shortcuts
+  const dCtx = await browser.newContext({
+    viewport: { width: 1280, height: 800 },
+    deviceScaleFactor: 1,
+    isMobile: false,
+    hasTouch: false,
+  });
+  const dPage = await dCtx.newPage();
+  const dErrors = attachRuntimeGuards(dPage);
+  await dPage.goto('/');
+  await dPage.waitForFunction(() => Boolean(window.__GAME_TEST__), null, { timeout: 25_000 });
+  await dPage.evaluate(async () => {
+    await window.__GAME_TEST__!.selectGame('steps');
+    window.__GAME_TEST__!.startLevel(87);
+    await window.__GAME_TEST__!.stepTicks(6);
+  });
+  const stDeskPng = await dPage.screenshot({ path: testInfo.outputPath('steps-desktop.png') });
+  expect(analyzePngPixels(stDeskPng).contrastP95P05).toBeGreaterThan(0.15);
+
+  const deskEdge = await dPage.evaluate(() => {
+    const ed = window.__GAME_TEST__!.getEdges().find((e) => e.count === 0)!;
+    const r = document.getElementById('game-canvas')!.getBoundingClientRect();
+    return { index: ed.index, wx: ed.midX, wz: ed.midZ, left: r.left, top: r.top, width: r.width, height: r.height };
+  });
+  const dProj = projectWorldToScreen(deskEdge.wx, 0.04, deskEdge.wz, deskEdge.width / deskEdge.height);
+  const rx = deskEdge.left + dProj.screenX * deskEdge.width;
+  const ry = deskEdge.top + dProj.screenY * deskEdge.height;
+  await dPage.mouse.click(rx, ry, { button: 'right' });
+  expect((await dPage.evaluate((i) => window.__GAME_TEST__!.getEdges()[i].count, deskEdge.index))).toBe(2);
+  await dPage.mouse.click(rx, ry, { button: 'right' });
+  expect((await dPage.evaluate((i) => window.__GAME_TEST__!.getEdges()[i].count, deskEdge.index))).toBe(0);
+
+  await dPage.keyboard.press('h');
+  expect((await dPage.evaluate(() => window.__GAME_TEST__!.getSnapshot())).hintCount).toBe(1);
+  await dPage.keyboard.press('r');
+  expect((await dPage.evaluate(() => window.__GAME_TEST__!.getSnapshot())).hintCount).toBe(0);
+
+  expect(dErrors).toEqual([]);
+  await dCtx.close();
+});
+
 

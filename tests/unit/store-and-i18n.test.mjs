@@ -21,6 +21,7 @@ test('multi-game store defaults, monotonic hint-free completions, activeRun, and
   assert.equal(def.activeGameId, 'bridges');
   assert.ok(def.games.chambers);
   assert.ok(def.games.trails);
+  assert.ok(def.games.steps);
   assert.equal(def.settings.solarAuto, true);
   assert.equal(def.settings.autoCrossout, true);
 
@@ -60,6 +61,12 @@ test('multi-game store defaults, monotonic hint-free completions, activeRun, and
   recordDailyCompletion(migrated, 'trails', '20261210', true, 1500);
   assert.equal(countCleanLevels(getGameProgress(migrated, 'trails')), 1);
   assert.equal(countCleanDailies(getGameProgress(migrated, 'trails')), 1);
+
+  // Steps progress & dailies are tracked independently
+  recordLevelCompletion(migrated, 'steps', 0, true, 1600);
+  recordDailyCompletion(migrated, 'steps', '20261215', true, 1700);
+  assert.equal(countCleanLevels(getGameProgress(migrated, 'steps')), 1);
+  assert.equal(countCleanDailies(getGameProgress(migrated, 'steps')), 1);
 
   // Daily completions track clean vs hinted separately
   recordDailyCompletion(migrated, 'bridges', '20261209', false, 1000);
@@ -102,6 +109,7 @@ test('i18n interpolation and clock date key formatting', () => {
   assert.equal(t('hud.progress', { done: 2, total: 5 }), '2/5 Done');
   assert.equal(t('game.chambers.name'), 'Chambers');
   assert.equal(t('game.trails.name'), 'Trails');
+  assert.equal(t('game.steps.name'), 'Steps');
   assert.equal(t('settings.autoCrossout'), 'Auto-Crossout Invalid Tiles');
   const key = formatDateKey(new Date(Date.UTC(2026, 0, 15, 12, 0, 0)));
   assert.equal(key, '20260115');

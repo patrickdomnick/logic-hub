@@ -33,6 +33,8 @@ const GAME_KEYS: Record<string, GameKey> = {
   chambers: { root: 45, scale: MINOR_PENTA, chords: [[0, 2, 4], [1, 3, 5], [4, 6, 8], [2, 4, 7]] },
   // Trails: warm F major pentatonic
   trails: { root: 53, scale: MAJOR_PENTA, chords: [[0, 2, 4], [3, 5, 7], [1, 3, 6], [2, 4, 5]] },
+  // Steps: calm, architectural G major pentatonic
+  steps: { root: 55, scale: MAJOR_PENTA, chords: [[0, 2, 4], [2, 4, 6], [1, 3, 5], [3, 5, 7]] },
 };
 
 const LOOKAHEAD_SEC = 1.2;

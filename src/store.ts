@@ -80,6 +80,7 @@ export function createDefaultStore(): AppStore {
       bridges: createDefaultGameProgress(),
       chambers: createDefaultGameProgress(),
       trails: createDefaultGameProgress(),
+      steps: createDefaultGameProgress(),
     },
     settings: {
       muted: false,

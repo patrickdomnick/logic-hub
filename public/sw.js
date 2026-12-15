@@ -10,6 +10,7 @@ const CORE_PRECACHE_URLS = [
   './games/bridges.wasm',
   './games/chambers.wasm',
   './games/trails.wasm',
+  './games/steps.wasm',
 ];
 
 async function precacheAtomicBundle() {

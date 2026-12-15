@@ -61,7 +61,8 @@ export function attachGameInputHandlers(deps: InputHandlersDeps): void {
     const nodeIdx = deps.getSim().beginDrag(hit.wx, hit.wz);
     draggingNode = nodeIdx >= 0;
     if (draggingNode) {
-      const isHoldGame = deps.getActiveGameId() === 'chambers' || deps.getActiveGameId() === 'trails';
+      const activeId = deps.getActiveGameId();
+      const isHoldGame = activeId === 'chambers' || activeId === 'trails' || activeId === 'steps';
       if (isHoldGame) {
         const pid = e.pointerId;
         holdTimer = window.setTimeout(() => {
@@ -89,9 +90,9 @@ export function attachGameInputHandlers(deps: InputHandlersDeps): void {
         clearHoldTimer();
       }
       const gameId = deps.getActiveGameId();
-      const isHoldGame = gameId === 'chambers' || gameId === 'trails';
+      const isHoldGame = gameId === 'chambers' || gameId === 'trails' || gameId === 'steps';
       const samples =
-        gameId === 'trails' && typeof e.getCoalescedEvents === 'function'
+        (gameId === 'trails' || gameId === 'steps') && typeof e.getCoalescedEvents === 'function'
           ? e.getCoalescedEvents()
           : [];
       const events = samples.length > 0 ? samples : [e];
