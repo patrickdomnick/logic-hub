@@ -102,6 +102,7 @@ const (
 	AlertChevron    = 4 // Path violates a One-Way Chevron direction
 	AlertClosedLoop = 5 // Path cannot form a closed loop
 	AlertDeadEnd    = 6 // Out of steps — no Number or Exit adjacent
+	AlertNeedAnchor = 7 // Paths must connect from or to a Number, Exit, or active strand
 )
 
 // HintAction stored in State[StHintAction].

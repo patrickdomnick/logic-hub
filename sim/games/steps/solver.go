@@ -348,6 +348,10 @@ func (e *Engine) ComputeNextHint() (edgeIdx int, action int) {
 			continue
 		}
 		a, b := e.Edges[ei].CellA, e.Edges[ei].CellB
+		// Only hint links the player can immediately draw (anchored to a Number, Exit, or active strand)
+		if !e.isAnchoredCell(a) && !e.isAnchoredCell(b) {
+			continue
+		}
 		score := 10
 
 		// Priority 1: Link directly touching ExitCell

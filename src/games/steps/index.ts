@@ -13,6 +13,7 @@ const STEPS_ALERTS: Record<number, TranslationKey> = {
   4: 'steps.alert.chevron',
   5: 'steps.alert.closedLoop',
   6: 'steps.alert.deadEnd',
+  7: 'steps.alert.needAnchor',
 };
 
 export const STEPS_PLUGIN: GamePlugin = {

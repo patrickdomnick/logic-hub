@@ -89,7 +89,82 @@ func (e *Engine) pickEdge(wx, wz, maxDist float32) int {
 	return best
 }
 
-// canAddPathOnEdge checks hard structural guardrails (walls, blocks, 3-way branch, Exit/Start degree 1).
+// isAnchoredCell returns true if cell is a Number node, the Exit tile, or already connected to an active path.
+func (e *Engine) isAnchoredCell(cell int) bool {
+	if cell < 0 || cell >= e.CellCount {
+		return false
+	}
+	return e.Cells[cell].Kind == CellNumber || cell == e.ExitCell || e.Cells[cell].Degree > 0
+}
+
+// pruneUnanchoredFragments clears any connected path component containing neither a Number nor ExitCell,
+// guaranteeing every drawn trail on the board always stays anchored with known remaining moves.
+func (e *Engine) pruneUnanchoredFragments() {
+	nCells := e.CellCount
+	var seen [MaxCells]bool
+	var queue [MaxCells]int
+	var comp [MaxCells]int
+
+	for start := 0; start < nCells; start++ {
+		if seen[start] {
+			continue
+		}
+		// Check if start touches any active EdgePath
+		hasEdge := false
+		for ei := 0; ei < e.EdgeCount; ei++ {
+			if e.Edges[ei].State == EdgePath && (e.Edges[ei].CellA == start || e.Edges[ei].CellB == start) {
+				hasEdge = true
+				break
+			}
+		}
+		if !hasEdge {
+			continue
+		}
+		head, tail, cLen := 0, 0, 0
+		seen[start] = true
+		queue[tail] = start
+		tail++
+		anchored := false
+		for head < tail {
+			u := queue[head]
+			head++
+			comp[cLen] = u
+			cLen++
+			if e.Cells[u].Kind == CellNumber || u == e.ExitCell {
+				anchored = true
+			}
+			for ei := 0; ei < e.EdgeCount; ei++ {
+				if e.Edges[ei].State != EdgePath {
+					continue
+				}
+				v := -1
+				if e.Edges[ei].CellA == u {
+					v = e.Edges[ei].CellB
+				} else if e.Edges[ei].CellB == u {
+					v = e.Edges[ei].CellA
+				}
+				if v >= 0 && !seen[v] {
+					seen[v] = true
+					queue[tail] = v
+					tail++
+				}
+			}
+		}
+		if !anchored {
+			var inComp [MaxCells]bool
+			for i := 0; i < cLen; i++ {
+				inComp[comp[i]] = true
+			}
+			for ei := 0; ei < e.EdgeCount; ei++ {
+				if e.Edges[ei].State == EdgePath && (inComp[e.Edges[ei].CellA] || inComp[e.Edges[ei].CellB]) {
+					e.Edges[ei].State = EdgeEmpty
+				}
+			}
+		}
+	}
+}
+
+// canAddPathOnEdge checks hard structural guardrails (walls, blocks, anchor rule, 3-way branch, Exit/Start degree 1).
 func (e *Engine) canAddPathOnEdge(ei int) (bool, int) {
 	if ei < 0 || ei >= e.EdgeCount {
 		return false, AlertBlocked
@@ -100,6 +175,9 @@ func (e *Engine) canAddPathOnEdge(ei int) (bool, int) {
 	}
 	if ed.State == EdgePath {
 		return true, AlertNone
+	}
+	if !e.isAnchoredCell(ed.CellA) && !e.isAnchoredCell(ed.CellB) {
+		return false, AlertNeedAnchor
 	}
 	if e.Cells[ed.CellA].Degree >= e.cellMaxDegree(ed.CellA) ||
 		e.Cells[ed.CellB].Degree >= e.cellMaxDegree(ed.CellB) {
@@ -156,6 +234,7 @@ func (e *Engine) setEdgePath(ei int, wantPath bool, pushUndoNow bool) bool {
 		e.pushUndo()
 	}
 	ed.State = EdgeEmpty
+	e.pruneUnanchoredFragments()
 	e.Settled = false
 	e.recomputeBoard(true)
 	e.updateStepAudioFromEdge(ei)
@@ -217,7 +296,11 @@ func (e *Engine) ToggleEdgeCross(ei int) bool {
 		ed.State = EdgeEmpty
 		e.AudioRemoveSeq++
 	} else {
+		wasPath := ed.State == EdgePath
 		ed.State = EdgeManualCross
+		if wasPath {
+			e.pruneUnanchoredFragments()
+		}
 		e.AudioSecondarySeq++
 	}
 	e.Settled = false
@@ -365,6 +448,7 @@ func (e *Engine) UpdateDrag(wx, wz float32) int {
 				e.DragStrokeOpen = true
 			}
 			e.Edges[ei].State = EdgeEmpty
+			e.pruneUnanchoredFragments()
 			e.DragPrevCell = e.DragLastCell
 			e.DragLastCell = next
 			e.SelectedCell = next
@@ -636,6 +720,7 @@ func (e *Engine) FinishRestore(hintCount int) {
 		hintCount = 0
 	}
 	e.HintCount = hintCount
+	e.pruneUnanchoredFragments()
 	e.recomputeBoard(false)
 	e.syncBuffers()
 }

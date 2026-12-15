@@ -39,14 +39,13 @@ func TestCurated100SeedsUniqueAndSolvable(t *testing.T) {
 			t.Fatalf("level %d: sum(clues)=%d != emptyCount=%d", i+1, clueSum, emptyCount)
 		}
 
-		// Play through the exact unique solution on Engine and verify pure rule-based victory!
+		// Play through the exact unique solution sequentially from Start -> Exit on Engine and verify pure rule-based victory!
 		var eng Engine
 		eng.LoadLevel(i)
-		for ei := 0; ei < eng.EdgeCount; ei++ {
-			if eng.SolutionEdges[ei] {
-				if !eng.ToggleEdgePath(ei) {
-					t.Fatalf("level %d: failed to place solution edge %d", i+1, ei)
-				}
+		for step := 0; step+1 < eng.WalkableCount; step++ {
+			ei := edgeBetween(eng.Cols, eng.Rows, eng.SolutionPath[step], eng.SolutionPath[step+1])
+			if ei < 0 || !eng.ToggleEdgePath(ei) {
+				t.Fatalf("level %d: failed to place anchored solution step %d (edge %d)", i+1, step, ei)
 			}
 		}
 		if eng.Phase != core.PhaseComplete {
@@ -77,9 +76,10 @@ func TestEndlessAndDailyDeterminism(t *testing.T) {
 		if d1.Seed != d2.Seed || d1.ExitCell != d2.ExitCell || d1.EdgeCount != d2.EdgeCount {
 			t.Fatalf("daily %d not deterministic", d)
 		}
-		for ei := 0; ei < d1.EdgeCount; ei++ {
-			if d1.SolutionEdges[ei] {
-				d1.ToggleEdgePath(ei)
+		for step := 0; step+1 < d1.WalkableCount; step++ {
+			ei := edgeBetween(d1.Cols, d1.Rows, d1.SolutionPath[step], d1.SolutionPath[step+1])
+			if ei < 0 || !d1.ToggleEdgePath(ei) {
+				t.Fatalf("daily %d: failed anchored solution step %d", d, step)
 			}
 		}
 		if d1.Phase != core.PhaseComplete {
@@ -132,15 +132,17 @@ func TestDragBacktrackUndoCrossAndHints(t *testing.T) {
 		t.Fatalf("Undo failed, activeLinks=%d", eng.ActiveLinks)
 	}
 
-	// Place a wrong link (if an off-solution open edge exists) and verify HintRemoveLink
+	// Place an anchored wrong link (touching a Number or Exit) and verify HintRemoveLink
 	for ei := 0; ei < eng.EdgeCount; ei++ {
-		if eng.Edges[ei].Kind == EdgeOpen && !eng.SolutionEdges[ei] {
-			eng.ToggleEdgePath(ei)
-			h := eng.ComputeHint()
-			if h != ei || eng.HintAct != HintRemoveLink {
-				t.Fatalf("expected HintRemoveLink for wrong edge %d, got edge=%d act=%d", ei, h, eng.HintAct)
+		if eng.Edges[ei].Kind == EdgeOpen && !eng.SolutionEdges[ei] &&
+			(eng.isAnchoredCell(eng.Edges[ei].CellA) || eng.isAnchoredCell(eng.Edges[ei].CellB)) {
+			if eng.ToggleEdgePath(ei) {
+				h := eng.ComputeHint()
+				if h != ei || eng.HintAct != HintRemoveLink {
+					t.Fatalf("expected HintRemoveLink for wrong edge %d, got edge=%d act=%d", ei, h, eng.HintAct)
+				}
+				break
 			}
-			break
 		}
 	}
 
@@ -288,4 +290,47 @@ func TestFeedbackRemainingMovesDeadEndAndCrossCleanup(t *testing.T) {
 		t.Fatal("expected rule conflict / closed loop to emit AudioBlockedSeq error sound")
 	}
 }
+
+func TestAnchoredTrailsAndOrphanPruning(t *testing.T) {
+	var eng Engine
+	eng.LoadLevel(9) // 3x5 board with plenty of empty-to-empty seams
+
+	// 1. Attempting to draw an unanchored empty-to-empty edge must be rejected with AlertNeedAnchor
+	blockedUnanchored := false
+	for ei := 0; ei < eng.EdgeCount; ei++ {
+		if eng.Edges[ei].Kind == EdgeOpen &&
+			!eng.isAnchoredCell(eng.Edges[ei].CellA) && !eng.isAnchoredCell(eng.Edges[ei].CellB) {
+			if eng.ToggleEdgePath(ei) {
+				t.Fatalf("expected unanchored empty-to-empty edge %d to be blocked", ei)
+			}
+			if eng.AlertKind != AlertNeedAnchor {
+				t.Fatalf("expected AlertNeedAnchor (%d), got %d", AlertNeedAnchor, eng.AlertKind)
+			}
+			blockedUnanchored = true
+			break
+		}
+	}
+	if !blockedUnanchored {
+		t.Fatal("expected at least one unanchored empty-to-empty edge to test")
+	}
+
+	// 2. Breaking the anchor edge of a 2-step strand must cleanly prune the detached empty fragment
+	eng.RestartLevel()
+	e0 := edgeBetween(eng.Cols, eng.Rows, eng.SolutionPath[0], eng.SolutionPath[1])
+	e1 := edgeBetween(eng.Cols, eng.Rows, eng.SolutionPath[1], eng.SolutionPath[2])
+	if !eng.ToggleEdgePath(e0) || !eng.ToggleEdgePath(e1) {
+		t.Fatal("failed to build 2-step anchored strand")
+	}
+	if eng.ActiveLinks != 2 {
+		t.Fatalf("expected 2 active links, got %d", eng.ActiveLinks)
+	}
+	// Remove e0 (detaching e1 from the Start Number) -> e1 must auto-prune!
+	if !eng.ToggleEdgePath(e0) {
+		t.Fatal("failed to remove anchor edge e0")
+	}
+	if eng.ActiveLinks != 0 {
+		t.Fatalf("expected detached empty fragment to auto-prune (0 active links), got %d", eng.ActiveLinks)
+	}
+}
+
 
