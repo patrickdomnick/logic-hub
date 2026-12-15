@@ -65,8 +65,7 @@ type Engine struct {
 	ProgressDone   int
 	ProgressTotal  int
 	ActiveLinks    int
-	LastStepNum    int
-	LastStepTarget int
+	LastRemCue     int // 0=none, 1..7 => rem=0..6 tiles left on current node, 11..17 => 1..7 steps back from Exit
 	PrevErrorCount int
 	ShockProgress  float32
 	VictoryTimer   float32
@@ -258,8 +257,7 @@ func (e *Engine) applyGenerated(gen *BoardGen) {
 	e.AlertKind = AlertNone
 	e.AlertTimer = 0
 	e.UndoCount = 0
-	e.LastStepNum = 0
-	e.LastStepTarget = 0
+	e.LastRemCue = 0
 	e.PrevErrorCount = 0
 	e.ShockProgress = 0
 	e.VictoryTimer = 0
@@ -302,8 +300,7 @@ func (e *Engine) RestartLevel() {
 	e.AlertKind = AlertNone
 	e.AlertTimer = 0
 	e.UndoCount = 0
-	e.LastStepNum = 0
-	e.LastStepTarget = 0
+	e.LastRemCue = 0
 	e.PrevErrorCount = 0
 	e.ShockProgress = 0
 	e.VictoryTimer = 0
@@ -437,11 +434,10 @@ func (e *Engine) recomputeBoard(emitAudio bool) {
 	e.ProgressTotal = a.TotalNums
 	e.ActiveLinks = a.ActiveLinks
 
-	// Refresh live drag step-counter readout and step audio pitch cue
+	// Refresh live drag step-counter readout and invariant moves-left audio cue
 	e.refreshDragStepReadout()
-	if e.DragStepCount > 0 {
-		e.LastStepNum = e.DragStepCount
-		e.LastStepTarget = e.DragTargetClue
+	if e.DragActive && e.DragOriginCell >= 0 && e.DragOriginRem >= 0 && e.DragOriginRem <= 6 {
+		e.LastRemCue = e.DragOriginRem + 1
 	}
 
 	// Clear active hint once the player follows it

@@ -280,23 +280,34 @@ export class Soundscape {
       return;
     }
 
+    // Fixed, invariant pitch per remaining tiles left on the current node (Steps):
+    // rem=6->D4(62), 5->E4(64), 4->G4(67), 3->A4(69), 2->B4(71), 1->D5(74), 0->G5(79)+fifth shimmer.
+    // Every "N tiles left" ALWAYS plays the exact same note regardless of starting number or progress!
+    const REM_LEFT_MIDI = [79, 74, 71, 69, 67, 64, 62];
+    const EXIT_BACK_MIDI = [64, 67, 69, 71, 74, 76, 79];
+
     const deg = SOLAR_SCALE_SEMITONES[progressDone % SOLAR_SCALE_SEMITONES.length];
     if (counters.primarySeq > this.lastCounters.primarySeq) {
-      const stepNum = stepCue & 0xf;
-      const stepTarget = (stepCue >> 4) & 0xf;
-      if (stepNum > 0) {
-        // Ascending marimba pitch for each step taken (1..7) so players literally hear their count!
-        const sDeg = SOLAR_SCALE_SEMITONES[(stepNum - 1) % SOLAR_SCALE_SEMITONES.length];
-        const stepHz = midiToHz(62 + sDeg);
-        this.playTone(stepHz, 0.16, 'triangle', 0.24);
-        this.playTone(stepHz * 2, 0.09, 'sine', 0.07, 0.008);
-        // When step reaches the exact target count (0 empty steps left!), add a crisp expectant upper-5th ping!
-        if (stepTarget > 0 && stepNum === stepTarget) {
-          this.playTone(midiToHz(62 + sDeg + 7), 0.22, 'sine', 0.15, 0.032);
+      if (stepCue >= 1 && stepCue <= 7) {
+        const rem = stepCue - 1; // 0..6 tiles left
+        const midi = REM_LEFT_MIDI[rem];
+        const hz = midiToHz(midi);
+        this.playTone(hz, 0.17, 'triangle', 0.25);
+        this.playTone(hz * 2, 0.09, 'sine', 0.08, 0.008);
+        if (rem === 0) {
+          // 0 tiles left! Unmistakable resolving G5 + sparkling upper fifth shimmer (D6)
+          this.playTone(midiToHz(midi + 7), 0.24, 'sine', 0.16, 0.028);
           vibratePattern(hapticsEnabled, [10, 18, 12]);
         } else {
           vibratePattern(hapticsEnabled, 9);
         }
+      } else if (stepCue >= 11 && stepCue <= 17) {
+        // Working backwards from Exit (1..7 empty steps back)
+        const idx = Math.min(stepCue - 11, EXIT_BACK_MIDI.length - 1);
+        const hz = midiToHz(EXIT_BACK_MIDI[idx]);
+        this.playTone(hz, 0.16, 'sine', 0.22);
+        this.playTone(hz * 2, 0.08, 'sine', 0.06, 0.01);
+        vibratePattern(hapticsEnabled, 9);
       } else {
         const rootHz = midiToHz(60 + deg);
         this.playTone(rootHz, 0.15, 'triangle', 0.22);
@@ -311,9 +322,16 @@ export class Soundscape {
       vibratePattern(hapticsEnabled, [8, 22, 8]);
     }
     if (counters.removeSeq > this.lastCounters.removeSeq) {
-      const stepNum = stepCue & 0xf;
-      const retractMidi = stepNum > 0 ? 55 + Math.min(stepNum, 7) : 55;
-      this.playTone(midiToHz(retractMidi), 0.10, 'sine', 0.16);
+      if (stepCue >= 1 && stepCue <= 7) {
+        // Retracting plays the exact note of the new remaining count (softer sine timbre)
+        const rem = stepCue - 1;
+        this.playTone(midiToHz(REM_LEFT_MIDI[rem]), 0.11, 'sine', 0.16);
+      } else if (stepCue >= 11 && stepCue <= 17) {
+        const idx = Math.min(stepCue - 11, EXIT_BACK_MIDI.length - 1);
+        this.playTone(midiToHz(EXIT_BACK_MIDI[idx]), 0.11, 'sine', 0.15);
+      } else {
+        this.playTone(midiToHz(55), 0.10, 'sine', 0.16);
+      }
       vibratePattern(hapticsEnabled, 6);
     }
     if (counters.satisfySeq > this.lastCounters.satisfySeq) {

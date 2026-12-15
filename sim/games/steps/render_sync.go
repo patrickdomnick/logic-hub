@@ -98,7 +98,7 @@ func (e *Engine) syncBuffers() {
 	e.Scene[28] = hintPulse
 	e.Scene[29] = e.VictoryTimer
 	e.Scene[30] = float32(e.ThemeIdx)
-	e.Scene[31] = float32(((e.LastStepTarget & 0xF) << 4) | (e.LastStepNum & 0xF))
+	e.Scene[31] = float32(e.LastRemCue)
 
 	// 3. Theme Palette [32..55]
 	palIdx := e.ThemeIdx

@@ -213,10 +213,13 @@ func TestFeedbackRemainingMovesDeadEndAndCrossCleanup(t *testing.T) {
 	if expectedRem > 0 && eng.Cells[b].TipBadge != expectedRem {
 		t.Fatalf("expected TipBadge=%d remaining moves, got %d", expectedRem, eng.Cells[b].TipBadge)
 	}
-	// Scene buffer uses safe 100+ tag for TipBadge so stale 0..1 floats never trigger false badges
+	// Scene buffer uses safe 100+ tag for TipBadge and invariant rem+1 audio cue in Scene[31]
 	bSceneBadge := int(eng.Scene[SceneCellsOffset+b*8+6] + 0.5)
 	if expectedRem > 0 && bSceneBadge != 100+expectedRem {
 		t.Fatalf("expected safe tagged scene badge %d, got %d", 100+expectedRem, bSceneBadge)
+	}
+	if int(eng.Scene[31]+0.5) != expectedRem+1 {
+		t.Fatalf("expected invariant moves-left audio cue Scene[31]=%d (rem=%d), got %.1f", expectedRem+1, expectedRem, eng.Scene[31])
 	}
 	// Release resets DragOriginCell/DragOriginRem so source medallion snaps back to its puzzle clue
 	eng.EndDrag(eng.Cells[b].WorldX, eng.Cells[b].WorldZ)

@@ -156,9 +156,10 @@ func (e *Engine) setEdgePath(ei int, wantPath bool, pushUndoNow bool) bool {
 		e.pushUndo()
 	}
 	ed.State = EdgeEmpty
-	e.AudioRemoveSeq++
 	e.Settled = false
 	e.recomputeBoard(true)
+	e.updateStepAudioFromEdge(ei)
+	e.AudioRemoveSeq++
 	e.syncBuffers()
 	return true
 }
@@ -364,12 +365,13 @@ func (e *Engine) UpdateDrag(wx, wz float32) int {
 				e.DragStrokeOpen = true
 			}
 			e.Edges[ei].State = EdgeEmpty
-			e.AudioRemoveSeq++
 			e.DragPrevCell = e.DragLastCell
 			e.DragLastCell = next
 			e.SelectedCell = next
 			e.Settled = false
 			e.recomputeBoard(true)
+			e.updateStepAudioFromEdge(ei)
+			e.AudioRemoveSeq++
 			changedEdge = ei
 			continue
 		}
@@ -412,39 +414,46 @@ func (e *Engine) UpdateDrag(wx, wz float32) int {
 	return changedEdge
 }
 
-// updateStepAudioFromEdge derives LastStepNum / LastStepTarget for musical step-count pitch.
+// updateStepAudioFromEdge derives the invariant moves-left audio cue:
+// 1..7 => 0..6 tiles remaining on the current node (same note for every "N left" regardless of node size!)
+// 11..17 => 1..7 empty steps back from the Exit doorway
+// 0 => unanchored free segment
 func (e *Engine) updateStepAudioFromEdge(ei int) {
+	e.LastRemCue = 0
 	if ei < 0 || ei >= e.EdgeCount {
 		return
 	}
-	if e.DragActive && e.DragStepCount > 0 {
-		e.LastStepNum = e.DragStepCount
-		e.LastStepTarget = e.DragTargetClue
+	// If actively dragging out from a Number node, use its exact remaining turns (0..6)
+	if e.DragActive && e.DragOriginCell >= 0 && e.DragOriginRem >= 0 && e.DragOriginRem <= 6 {
+		e.LastRemCue = e.DragOriginRem + 1
 		return
 	}
 	ca, cb := e.Edges[ei].CellA, e.Edges[ei].CellB
-	step := e.Cells[ca].StepIndex
-	if e.Cells[cb].StepIndex > step {
-		step = e.Cells[cb].StepIndex
-	}
-	if step < 1 {
-		step = 1
-	}
-	target := 0
-	// If either endpoint has a TipBadge 1..7 or 10 (0 left), compute its source target
 	for _, cid := range [2]int{ca, cb} {
 		tb := e.Cells[cid].TipBadge
-		if tb >= 1 && tb <= MaxClue {
-			target = step + tb
-			break
-		}
 		if tb == 10 {
-			target = step
-			break
+			e.LastRemCue = 1 // 0 left!
+			return
+		}
+		if tb >= 1 && tb <= 6 {
+			e.LastRemCue = tb + 1 // 1..6 left -> cue 2..7
+			return
+		}
+		if tb < 0 && tb >= -MaxClue {
+			e.LastRemCue = 10 + (-tb) // 1..7 steps back from Exit -> cue 11..17
+			return
 		}
 	}
-	e.LastStepNum = step
-	e.LastStepTarget = target
+	// If backtracking onto a Number cell itself (back to full clue), cue its full remaining count
+	for _, cid := range [2]int{ca, cb} {
+		if e.Cells[cid].Kind == CellNumber && !e.Cells[cid].Satisfied {
+			rem := e.Cells[cid].Clue - e.Cells[cid].DrawnSteps
+			if rem >= 0 && rem <= 6 {
+				e.LastRemCue = rem + 1
+				return
+			}
+		}
+	}
 }
 
 // stepTowardCell chooses the best single orthogonal neighbor stepping from `from` toward `target`.
