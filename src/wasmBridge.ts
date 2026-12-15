@@ -215,7 +215,7 @@ export class WasmSimulation {
     };
 
     try {
-      const response = await fetch(wasmUrl);
+      const response = await fetch(wasmUrl, { cache: 'no-cache' });
       if (!response.ok) {
         throw new Error(`HTTP ${response.status} loading ${wasmUrl}`);
       }

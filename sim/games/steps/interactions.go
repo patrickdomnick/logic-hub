@@ -516,6 +516,8 @@ func (e *Engine) EndDrag(wx, wz float32) bool {
 	e.SelectedCell = -1
 	e.DragStepCount = 0
 	e.DragTargetClue = 0
+	e.DragOriginCell = -1
+	e.DragOriginRem = -1
 
 	if !wasCross && !hadStroke && e.Phase == core.PhasePlaying {
 		// Tap release without dragging across cells -> toggle seam if user tapped on a link/seam!
@@ -528,29 +530,51 @@ func (e *Engine) EndDrag(wx, wz float32) bool {
 	return hadStroke
 }
 
-// refreshDragStepReadout updates live empty-step counter along the dragged tip's strand.
+// refreshDragStepReadout updates live empty-step counter and origin Number countdown while dragging.
 func (e *Engine) refreshDragStepReadout() {
 	e.DragStepCount = 0
 	e.DragTargetClue = 0
+	e.DragOriginCell = -1
+	e.DragOriginRem = -1
 	if !e.DragActive || e.DragLastCell < 0 || e.DragLastCell >= e.CellCount {
 		return
 	}
 	tip := e.DragLastCell
 	if e.Cells[tip].Kind == CellNumber {
+		e.DragOriginCell = tip
 		e.DragTargetClue = e.Cells[tip].Clue
+		if !e.Cells[tip].Satisfied {
+			rem := e.Cells[tip].Clue - e.Cells[tip].DrawnSteps
+			if rem < 0 {
+				rem = 0
+			}
+			e.DragOriginRem = rem
+		}
 		return
 	}
 	if e.Cells[tip].StepIndex > 0 {
 		e.DragStepCount = e.Cells[tip].StepIndex
 	}
-	// Walk backward along active path from tip to find its anchoring number (if any)
+	// Walk backward along active path from tip to find its anchoring origin Number cell
 	cur := tip
 	prev := -1
 	steps := 0
 	for guard := 0; guard < MaxCells; guard++ {
 		if e.Cells[cur].Kind == CellNumber {
+			e.DragOriginCell = cur
 			e.DragTargetClue = e.Cells[cur].Clue
 			e.DragStepCount = steps
+			if e.Cells[cur].Satisfied {
+				// Leg already completed cleanly — let medallion show its true satisfied number
+				e.DragOriginRem = -1
+				return
+			}
+			rem := e.Cells[cur].Clue - steps
+			if rem < 0 || e.Cells[tip].TipBadge == 11 {
+				e.DragOriginRem = -2
+			} else {
+				e.DragOriginRem = rem
+			}
 			return
 		}
 		steps++

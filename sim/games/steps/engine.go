@@ -47,6 +47,8 @@ type Engine struct {
 	DragStrokeOpen       bool
 	DragStepCount        int
 	DragTargetClue       int
+	DragOriginCell       int // Number cell the current active drag originates from (-1 when none/released)
+	DragOriginRem        int // Live turns left for DragOriginCell during active drag (-1=none, -2=deadEnd/overshoot, 0..7=rem)
 	HoveredCell          int
 	HoveredEdge          int
 	SelectedCell         int
@@ -247,6 +249,8 @@ func (e *Engine) applyGenerated(gen *BoardGen) {
 	e.DragStrokeOpen = false
 	e.DragStepCount = 0
 	e.DragTargetClue = 0
+	e.DragOriginCell = -1
+	e.DragOriginRem = -1
 	e.HintEdge = -1
 	e.HintAct = HintNone
 	e.HintPulseTimer = 0
@@ -289,6 +293,8 @@ func (e *Engine) RestartLevel() {
 	e.DragStrokeOpen = false
 	e.DragStepCount = 0
 	e.DragTargetClue = 0
+	e.DragOriginCell = -1
+	e.DragOriginRem = -1
 	e.HintEdge = -1
 	e.HintAct = HintNone
 	e.HintPulseTimer = 0

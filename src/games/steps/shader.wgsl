@@ -249,9 +249,10 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
   let twilight   = scene.h3.y;
   let shockProg  = scene.h3.z;
   let phase      = i32(scene.h3.w + 0.5);
-  let dragActive = scene.h4.x > 0.5;
-  let dragSteps  = i32(scene.h4.y + 0.5);
-  let halfW      = scene.h6.x;
+  let dragActive     = scene.h4.x > 0.5;
+  let dragOriginRem  = i32(round(scene.h4.y));
+  let dragOriginCell = i32(round(scene.h4.z));
+  let halfW          = scene.h6.x;
   let halfH      = scene.h6.y;
   let hintPulse  = scene.h7.x;
   let themeIdx   = i32(scene.h7.z + 0.5);
@@ -589,49 +590,86 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
           hitEmissive += cGold * max(collar * 0.44, diamM * 0.68);
         }
 
-        // Crisp SDF numeral 1..7
+        // Crisp SDF numeral (shows live turns left on origin Number while dragging, resets to clue on release!)
+        let isDragOrigin = dragActive && (cellIdx == dragOriginCell) && !isSat && (dragOriginRem >= 0 || dragOriginRem == -2);
+        var displayDigit = cVal;
+        var numCol = digCol;
+        var numGlow = medGlow;
+        if (isDragOrigin) {
+          let activeCollar = 1.0 - smoothstep(0.014, 0.030, abs(rDisk - 0.375));
+          if (dragOriginRem == -2) {
+            displayDigit = 11;
+            numCol = cCrimson;
+            numGlow = cCrimson * 0.85;
+            floorCol = mix(floorCol, cCrimson, activeCollar * 0.92);
+            hitEmissive += cCrimson * activeCollar * 0.65;
+          } else if (dragOriginRem == 0) {
+            displayDigit = 0;
+            numCol = mix(cIvory, cEmerald, 0.35);
+            numGlow = cEmerald * 0.78;
+            floorCol = mix(floorCol, cEmerald, activeCollar * 0.92);
+            hitEmissive += cEmerald * activeCollar * 0.62;
+          } else {
+            displayDigit = dragOriginRem;
+            numCol = mix(cIvory, cActiveTrail, 0.30);
+            numGlow = cActiveTrail * 0.65;
+            floorCol = mix(floorCol, cActiveTrail, activeCollar * 0.90);
+            hitEmissive += cActiveTrail * activeCollar * 0.50;
+          }
+        }
         let dq = vec2<f32>(q.x, -q.y) * 2.55;
-        let dDig = sdStepsDigit(dq, cVal);
+        let dDig = sdStepsDigit(dq, displayDigit);
         let dHalo = 1.0 - smoothstep(0.072, 0.125, dDig);
         let dFill = 1.0 - smoothstep(0.038, 0.072, dDig);
         floorCol = mix(floorCol, cFrame * 0.10, dHalo * 0.88);
-        floorCol = mix(floorCol, digCol, dFill * 0.98);
-        hitEmissive += medGlow * dFill * 0.78;
+        floorCol = mix(floorCol, numCol, dFill * 0.98);
+        hitEmissive += numGlow * dFill * 0.78;
       }
 
-      // Always-visible Remaining-Moves Tip Badge on open empty strand tips!
-      // tipBadge: 1..7 = moves remaining; 10 = 0 left (ready to land on Number!); 11 = 0 left DEAD END / overshot; -1..-7 = steps back from Exit
-      if (cKind == 0 && tipBadge != 0) {
-        let rTip = length(q);
-        let isReadyZero = tipBadge == 10;
-        let isDeadEnd = tipBadge == 11;
-        let isFromExit = tipBadge < 0;
-        let showDigit = select(select(abs(tipBadge), 0, isReadyZero), 11, isDeadEnd);
+      // Always-visible Remaining-Turns Diamond Beacon strictly on UNSATISFIED open path tips!
+      // Safe tagged codes (>= 100) so stale WASM floats can never produce stray "1"s:
+      // 101..107 = turns left; 110 = 0 left (ready to land on Number!); 111 = dead end (!); 201..207 = steps back from Exit
+      if (cKind == 0 && deg == 1 && (cFlags & 4) == 0 && (cFlags & 2) == 0 && tipBadge >= 100) {
+        let isFromExit = tipBadge >= 200;
+        let isReadyZero = tipBadge == 110;
+        let isDeadEnd = tipBadge == 111;
+        var showDigit : i32 = 0;
+        if (isFromExit) {
+          showDigit = tipBadge - 200;
+        } else if (isDeadEnd) {
+          showDigit = 11;
+        } else if (isReadyZero) {
+          showDigit = 0;
+        } else {
+          showDigit = tipBadge - 100;
+        }
 
+        // Sleek diamond silhouette (distinct from circular Number medallions!)
+        let dDia = (abs(q.x) + abs(q.y)) * 0.7071;
         let pulseW = 0.85 + 0.18 * sin(mTime * 4.5 * motion);
         var badgeRing = cActiveTrail;
-        var badgeBg = mix(cFrame * 0.18, cDeck * 0.36, 0.40);
+        var badgeBg = mix(cFrame * 0.16, cDeck * 0.34, 0.40);
         var badgeGlyph = cIvory;
-        var badgeGlow = cActiveTrail * 0.36;
+        var badgeGlow = cActiveTrail * 0.40;
 
         if (isDeadEnd) {
           badgeRing = cCrimson;
-          badgeBg = mix(cFrame * 0.16, cCrimson * 0.34, 0.52);
+          badgeBg = mix(cFrame * 0.14, cCrimson * 0.34, 0.52);
           badgeGlyph = cIvory;
-          badgeGlow = cCrimson * 0.80 * pulseW;
+          badgeGlow = cCrimson * 0.85 * pulseW;
         } else if (isReadyZero) {
           badgeRing = cEmerald;
-          badgeBg = mix(cFrame * 0.16, cEmerald * 0.32, 0.44);
+          badgeBg = mix(cFrame * 0.14, cEmerald * 0.32, 0.44);
           badgeGlyph = mix(cIvory, cDoneTrail, 0.25);
-          badgeGlow = cEmerald * 0.72 * pulseW;
+          badgeGlow = cEmerald * 0.75 * pulseW;
         } else if (isFromExit) {
           badgeRing = mix(cEmerald, cActiveTrail, 0.35);
-          badgeGlow = cEmerald * 0.44;
+          badgeGlow = cEmerald * 0.46;
         }
 
-        let bShad = 1.0 - smoothstep(0.25, 0.31, rTip);
-        let bFill = 1.0 - smoothstep(0.22, 0.25, rTip);
-        let bRing = 1.0 - smoothstep(0.018, 0.036, abs(rTip - 0.235));
+        let bShad = 1.0 - smoothstep(0.21, 0.27, dDia);
+        let bFill = 1.0 - smoothstep(0.185, 0.215, dDia);
+        let bRing = 1.0 - smoothstep(0.016, 0.032, abs(dDia - 0.198));
 
         floorCol = mix(floorCol, cFrame * 0.10, bShad * 0.78);
         floorCol = mix(floorCol, badgeBg, bFill * 0.98);
@@ -639,11 +677,11 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
         floorCol = mix(floorCol, badgeRing, bRing * 0.98);
         hitEmissive += badgeGlow * bRing;
 
-        let bq = vec2<f32>(q.x, -q.y) * 3.30;
+        let bq = vec2<f32>(q.x, -q.y) * 3.85;
         let dS = sdStepsDigit(bq, showDigit);
-        let sFill = 1.0 - smoothstep(0.036, 0.068, dS);
+        let sFill = 1.0 - smoothstep(0.038, 0.072, dS);
         floorCol = mix(floorCol, badgeGlyph, sFill * 0.98);
-        hitEmissive += badgeGlow * sFill * 0.35;
+        hitEmissive += badgeGlow * sFill * 0.32;
       }
 
       // Active drag highlight halo on dragged tip

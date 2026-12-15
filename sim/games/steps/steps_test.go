@@ -193,18 +193,35 @@ func TestFeedbackRemainingMovesDeadEndAndCrossCleanup(t *testing.T) {
 	}
 	eng.EndDrag(eng.Cells[a].WorldX, eng.Cells[a].WorldZ)
 
-	// 2. Stepping 1 empty cell out of the start Number updates DrawnSteps and TipBadge (rem = clue - 1)
+	// 2. Dragging 1 empty cell out of the start Number updates DragOriginCell/DragOriginRem live,
+	// updates DrawnSteps and TipBadge (rem = clue - 1), and resets DragOriginCell on EndDrag!
 	startClue := eng.Cells[a].Clue
-	ei := edgeBetween(eng.Cols, eng.Rows, a, b)
-	if !eng.ToggleEdgePath(ei) {
-		t.Fatal("failed to draw first step")
+	eng.BeginDrag(eng.Cells[a].WorldX, eng.Cells[a].WorldZ)
+	if eng.UpdateDrag(eng.Cells[b].WorldX, eng.Cells[b].WorldZ) < 0 {
+		t.Fatal("failed to drag first step out of start Number")
+	}
+	if eng.DragOriginCell != a {
+		t.Fatalf("expected DragOriginCell=%d while dragging, got %d", a, eng.DragOriginCell)
+	}
+	expectedRem := startClue - 1
+	if eng.DragOriginRem != expectedRem {
+		t.Fatalf("expected DragOriginRem=%d while dragging, got %d", expectedRem, eng.DragOriginRem)
 	}
 	if eng.Cells[a].DrawnSteps != 1 {
 		t.Fatalf("expected DrawnSteps=1 on start number, got %d", eng.Cells[a].DrawnSteps)
 	}
-	expectedRem := startClue - 1
 	if expectedRem > 0 && eng.Cells[b].TipBadge != expectedRem {
 		t.Fatalf("expected TipBadge=%d remaining moves, got %d", expectedRem, eng.Cells[b].TipBadge)
+	}
+	// Scene buffer uses safe 100+ tag for TipBadge so stale 0..1 floats never trigger false badges
+	bSceneBadge := int(eng.Scene[SceneCellsOffset+b*8+6] + 0.5)
+	if expectedRem > 0 && bSceneBadge != 100+expectedRem {
+		t.Fatalf("expected safe tagged scene badge %d, got %d", 100+expectedRem, bSceneBadge)
+	}
+	// Release resets DragOriginCell/DragOriginRem so source medallion snaps back to its puzzle clue
+	eng.EndDrag(eng.Cells[b].WorldX, eng.Cells[b].WorldZ)
+	if eng.DragOriginCell != -1 || eng.DragOriginRem != -1 {
+		t.Fatalf("expected DragOrigin reset on EndDrag, got cell=%d rem=%d", eng.DragOriginCell, eng.DragOriginRem)
 	}
 
 	// 3. Any manual cross on an edge adjacent to a cell at max degree auto-clears cleanly
@@ -221,7 +238,21 @@ func TestFeedbackRemainingMovesDeadEndAndCrossCleanup(t *testing.T) {
 		}
 	}
 
-	// 4. Forming a wrong-length or dead-end mistake emits AudioBlockedSeq
+	// 4. Completing the full first leg clears ALL TipBadges along the completed leg (zero stray "1"s!)
+	for step := 1; step <= startClue; step++ {
+		ei := edgeBetween(eng.Cols, eng.Rows, eng.SolutionPath[step], eng.SolutionPath[step+1])
+		if ei >= 0 && eng.Edges[ei].State != EdgePath {
+			eng.ToggleEdgePath(ei)
+		}
+	}
+	for step := 1; step <= startClue; step++ {
+		cid := eng.SolutionPath[step]
+		if eng.Cells[cid].TipBadge != 0 {
+			t.Fatalf("expected zero TipBadge on completed leg cell %d, got %d", cid, eng.Cells[cid].TipBadge)
+		}
+	}
+
+	// 5. Forming a wrong-length or dead-end mistake emits AudioBlockedSeq
 	eng.RestartLevel()
 	eng.LoadLevel(9) // 3x5 board with multiple numbers and room to create wrong legs/loops
 	prevBlocked := eng.AudioBlockedSeq

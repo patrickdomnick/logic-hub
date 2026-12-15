@@ -71,14 +71,14 @@ func (e *Engine) syncBuffers() {
 	e.Scene[13] = solar.Twilight
 	e.Scene[14] = e.ShockProgress
 	e.Scene[15] = float32(e.Phase)
-	// hdr4
+	// hdr4: dragActive, dragOriginRem (-1=none, -2=err, 0..7=rem), dragOriginCell (-1=none), hoveredCell
 	if e.DragActive {
 		e.Scene[16] = 1
 	} else {
 		e.Scene[16] = 0
 	}
-	e.Scene[17] = float32(e.DragStepCount)
-	e.Scene[18] = float32(e.DragTargetClue)
+	e.Scene[17] = float32(e.DragOriginRem)
+	e.Scene[18] = float32(e.DragOriginCell)
 	e.Scene[19] = float32(e.HoveredCell)
 	// hdr5
 	e.Scene[20] = float32(e.DragLastCell)
@@ -154,11 +154,16 @@ func (e *Engine) syncBuffers() {
 
 		clueOrDir := float32(c.ChevronDir)
 		stepOrDrawn := float32(c.StepIndex)
-		badgeOrOrder := float32(c.TipBadge)
+		// Safe tagged encoding (>= 100) so stale 0..1 PathOrder floats never create false badges!
+		var badgeOrOrder float32
 		if c.Kind == CellNumber {
 			clueOrDir = float32(c.Clue)
 			stepOrDrawn = float32(c.DrawnSteps)
 			badgeOrOrder = c.PathOrder
+		} else if c.TipBadge > 0 {
+			badgeOrOrder = float32(100 + c.TipBadge) // 101..107=rem, 110=0 ready, 111=! dead end
+		} else if c.TipBadge < 0 {
+			badgeOrOrder = float32(200 - c.TipBadge) // 201..207=steps back from Exit
 		}
 
 		// CellItem.a
