@@ -1,4 +1,4 @@
-const CACHE_NAME = 'logic-hub-v0.6.0'; // x-release-please-version
+const CACHE_NAME = 'logic-hub-v0.7.0'; // x-release-please-version
 const CORE_PRECACHE_URLS = [
   './',
   './index.html',
