@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.7.0](https://github.com/patrickdomnick/logic-hub/compare/v0.6.0...v0.7.0) (2026-12-16)
+
+
+### Features
+
+* add Steps game with sculpted courtyards, walls, and one-way chevrons ([6f26820](https://github.com/patrickdomnick/logic-hub/commit/6f26820af788da46048dfa4beda122edfe1e8932))
+* living ambient motion, ambient score, swipe hub & Spotify-safe sound off ([4bbe709](https://github.com/patrickdomnick/logic-hub/commit/4bbe709e4b1b18fbc534bd28195a680659c651fd))
+* play fixed invariant musical pitch per remaining tile count in Steps ([7510798](https://github.com/patrickdomnick/logic-hub/commit/751079870c95647f55681686478dc118099d20bb))
+* polish Steps moves-left visuals, audio cues, and cross cleanup ([9a4fbf7](https://github.com/patrickdomnick/logic-hub/commit/9a4fbf7393ce32ddfbae746213f2baf340fc1a50))
+* require Steps trails to connect from or to a node, Exit, or active tip ([04c9b04](https://github.com/patrickdomnick/logic-hub/commit/04c9b044a001073dd0f274debadd7de4545b0c87))
+* **trails:** improve mobile drag precision, blocked-tile clarity & trail visuals ([478ad9f](https://github.com/patrickdomnick/logic-hub/commit/478ad9f9a07c1bf36a616977734a12fb556b0067))
+
+
+### Bug Fixes
+
+* **motion:** keep Bridges orbs off stations and stop backdrop jumps on interaction ([1d18eda](https://github.com/patrickdomnick/logic-hub/commit/1d18edaeb450f658ced0e738d18f8b1497dba2ea))
+* pin WASM fetches to build ID to eliminate stale SW cache mismatches and polish Steps drag feedback ([57dfa16](https://github.com/patrickdomnick/logic-hub/commit/57dfa167debd2e9581afef94fc1199968903ae43))
+* show live turns-left countdown on origin node while dragging and fix stale WASM tip badges ([5467dd2](https://github.com/patrickdomnick/logic-hub/commit/5467dd2635385f41b3c62e51421d1caec86fb15b))
+
 ## [0.6.0](https://github.com/patrickdomnick/logic-hub/compare/v0.5.0...v0.6.0) (2026-12-12)
 
 
