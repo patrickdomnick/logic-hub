@@ -192,6 +192,13 @@ for (const wasmAsset of ['./games/bridges.wasm', './games/chambers.wasm', './gam
     errors.push(`Portability check failed: public/sw.js must precache "${wasmAsset}".`);
   }
 }
+const wasmBridgeTs = readText('src/wasmBridge.ts');
+if (!wasmBridgeTs.includes('__APP_BUILD_ID__')) {
+  errors.push('Cache safety check failed: src/wasmBridge.ts must pin WASM fetches to __APP_BUILD_ID__.');
+}
+if (/url\.pathname\.includes\(['"]\/assets\/['"]\)\s*\|\|\s*\/\\\/games\//.test(swJs)) {
+  errors.push('Cache safety check failed: public/sw.js must not serve unversioned /games/*.wasm cache-first.');
+}
 
 // 5. i18n Locale Key Parity
 const i18nSrc = readText('src/i18n.ts');

@@ -623,7 +623,7 @@ func (e *Engine) analyzeOpenChain(chain []int, edges []int, deg []int, out *Anal
 				}
 				if orientStrong && !checkChevronsRange(lastP, clen-1, true) {
 					markLegError(lastP, clen-1, true)
-				} else if tailEmpties > clue && (orientStrong || hasIncoming[lastCell] || lastCell == e.ShownStartCell || tailEmpties > MaxClue) {
+				} else if tailEmpties > clue && (isDefinitelyOutgoing || tailEmpties > MaxClue) {
 					// Clearly exceeded target step count!
 					markLegError(lastP, clen-1, false)
 					out.CellTipBadge[tip] = 11 // Overshot / out of steps!

@@ -333,4 +333,76 @@ func TestAnchoredTrailsAndOrphanPruning(t *testing.T) {
 	}
 }
 
+func TestDragBlockedDebounceAndOriginCountdown(t *testing.T) {
+	var eng Engine
+	eng.LoadLevel(34) // Level 35 (5x5 sculpted courtyard with Partition Wall & Start-free numbers)
+
+	// Verify dragging from a Number cell highlights that exact Number cell (not cellIdx == clue!)
+	numCell := -1
+	var emptyNbr int = -1
+	for i := 0; i < eng.CellCount; i++ {
+		if eng.Cells[i].Kind == CellNumber && eng.Cells[i].Clue >= 3 {
+			for dir := DirNorth; dir <= DirWest; dir++ {
+				nb := neighborInDir(eng.Cols, eng.Rows, i, dir)
+				if nb >= 0 && eng.Cells[nb].Kind == CellEmpty {
+					ei := edgeBetween(eng.Cols, eng.Rows, i, nb)
+					if ei >= 0 && eng.Edges[ei].Kind == EdgeOpen {
+						numCell = i
+						emptyNbr = nb
+						break
+					}
+				}
+			}
+			if numCell >= 0 {
+				break
+			}
+		}
+	}
+	if numCell < 0 {
+		t.Fatal("expected a Number >= 3 with an open empty neighbor on Level 35")
+	}
+
+	eng.BeginDrag(eng.Cells[numCell].WorldX, eng.Cells[numCell].WorldZ)
+	if eng.DragOriginCell != numCell || int(eng.Scene[18]) != numCell {
+		t.Fatalf("expected DragOriginCell=%d in Scene[18], got origin=%d scene18=%v", numCell, eng.DragOriginCell, eng.Scene[18])
+	}
+	if eng.UpdateDrag(eng.Cells[emptyNbr].WorldX, eng.Cells[emptyNbr].WorldZ) < 0 {
+		t.Fatal("expected drag from Number to adjacent empty cell to connect")
+	}
+	wantRem := eng.Cells[numCell].Clue - 1
+	if eng.DragOriginCell != numCell || eng.DragOriginRem != wantRem {
+		t.Fatalf("expected DragOriginCell=%d DragOriginRem=%d, got cell=%d rem=%d", numCell, wantRem, eng.DragOriginCell, eng.DragOriginRem)
+	}
+	if int(eng.Scene[31]) != wantRem+1 {
+		t.Fatalf("expected Scene[31] LastRemCue=%d, got %v", wantRem+1, eng.Scene[31])
+	}
+	eng.EndDrag(eng.Cells[emptyNbr].WorldX, eng.Cells[emptyNbr].WorldZ)
+	if eng.DragOriginCell != -1 || int(eng.Scene[18]) != -1 {
+		t.Fatalf("expected DragOriginCell reset to -1 on release, got %d", eng.DragOriginCell)
+	}
+
+	// Verify bumping repeatedly into a blocked Partition Wall during one drag only triggers AudioBlockedSeq once!
+	eng.RestartLevel()
+	wallEdge := -1
+	for ei := 0; ei < eng.EdgeCount; ei++ {
+		if eng.Edges[ei].Kind == EdgeWall {
+			wallEdge = ei
+			break
+		}
+	}
+	if wallEdge >= 0 {
+		ca, cb := eng.Edges[wallEdge].CellA, eng.Edges[wallEdge].CellB
+		eng.BeginDrag(eng.Cells[ca].WorldX, eng.Cells[ca].WorldZ)
+		beforeSeq := eng.AudioBlockedSeq
+		eng.UpdateDrag(eng.Cells[cb].WorldX, eng.Cells[cb].WorldZ)
+		eng.UpdateDrag(eng.Cells[cb].WorldX, eng.Cells[cb].WorldZ)
+		eng.UpdateDrag(eng.Cells[cb].WorldX, eng.Cells[cb].WorldZ)
+		if eng.AudioBlockedSeq != beforeSeq+1 {
+			t.Fatalf("expected wall bump AudioBlockedSeq debounced to +1, got +%d", eng.AudioBlockedSeq-beforeSeq)
+		}
+		eng.EndDrag(eng.Cells[ca].WorldX, eng.Cells[ca].WorldZ)
+	}
+}
+
+
 

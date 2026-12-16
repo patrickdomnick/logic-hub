@@ -899,6 +899,43 @@ test('Steps game (Mobile & Desktop): sculpted rooms, walls, chevrons, drag, hint
   expect(lv34.props.some((p) => p.kind === 5)).toBe(false); // Start-free
   await page.screenshot({ path: testInfo.outputPath('steps-tier2-courtyard.png') });
 
+  // Tier 2 (Lv 35): real pointer drag from the `5` tile down 2 empty cells -> verify origin countdown, diamond tip, audio & release reset
+  const lv35DragSetup = await page.evaluate(async () => {
+    window.__GAME_TEST__!.startLevel(34);
+    await window.__GAME_TEST__!.stepTicks(6);
+    const nodes = window.__GAME_TEST__!.getNodes();
+    const num5 = nodes.find((n) => n.kind === 1 && n.target === 5)!;
+    const step1 = nodes.find((n) => n.col === num5.col && n.row === num5.row + 1)!;
+    const step2 = nodes.find((n) => n.col === num5.col && n.row === num5.row + 2)!;
+    const r = document.getElementById('game-canvas')!.getBoundingClientRect();
+    const snap = window.__GAME_TEST__!.getSnapshot();
+    return {
+      num5,
+      step1,
+      step2,
+      left: r.left,
+      top: r.top,
+      width: r.width,
+      height: r.height,
+      beforePrimary: snap.audio.primarySeq,
+    };
+  });
+  const sAspect = lv35DragSetup.width / lv35DragSetup.height;
+  const sp0 = projectWorldToScreen(lv35DragSetup.num5.wx, 0.04, lv35DragSetup.num5.wz, sAspect);
+  const sp1 = projectWorldToScreen(lv35DragSetup.step1.wx, 0.04, lv35DragSetup.step1.wz, sAspect);
+  const sp2 = projectWorldToScreen(lv35DragSetup.step2.wx, 0.04, lv35DragSetup.step2.wz, sAspect);
+  await page.mouse.move(lv35DragSetup.left + sp0.screenX * lv35DragSetup.width, lv35DragSetup.top + sp0.screenY * lv35DragSetup.height);
+  await page.mouse.down();
+  await page.mouse.move(lv35DragSetup.left + sp1.screenX * lv35DragSetup.width, lv35DragSetup.top + sp1.screenY * lv35DragSetup.height, { steps: 3 });
+  await page.mouse.move(lv35DragSetup.left + sp2.screenX * lv35DragSetup.width, lv35DragSetup.top + sp2.screenY * lv35DragSetup.height, { steps: 3 });
+  const midDragSnap = await page.evaluate(() => window.__GAME_TEST__!.stepTicks(6));
+  expect(midDragSnap.activeEdges).toBe(2);
+  expect(midDragSnap.audio.primarySeq).toBe(lv35DragSetup.beforePrimary + 2);
+  await page.screenshot({ path: testInfo.outputPath('steps-lv35-drag.png') });
+  await page.mouse.up();
+  await page.evaluate(() => window.__GAME_TEST__!.stepTicks(6));
+  await page.screenshot({ path: testInfo.outputPath('steps-lv35-released.png') });
+
   // Tier 3 (Lv 59): Partition Walls + One-Way Chevrons
   const lv59 = await page.evaluate(async () => {
     window.__GAME_TEST__!.startLevel(58);

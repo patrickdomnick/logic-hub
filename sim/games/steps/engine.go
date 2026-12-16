@@ -44,6 +44,7 @@ type Engine struct {
 	DragLastCell         int
 	DragPrevCell         int
 	DragEdgeLast         int
+	DragBlockedEdge      int
 	DragStrokeOpen       bool
 	DragStepCount        int
 	DragTargetClue       int
@@ -245,6 +246,7 @@ func (e *Engine) applyGenerated(gen *BoardGen) {
 	e.DragLastCell = -1
 	e.DragPrevCell = -1
 	e.DragEdgeLast = -1
+	e.DragBlockedEdge = -1
 	e.DragStrokeOpen = false
 	e.DragStepCount = 0
 	e.DragTargetClue = 0
@@ -288,6 +290,7 @@ func (e *Engine) RestartLevel() {
 	e.DragLastCell = -1
 	e.DragPrevCell = -1
 	e.DragEdgeLast = -1
+	e.DragBlockedEdge = -1
 	e.DragStrokeOpen = false
 	e.DragStepCount = 0
 	e.DragTargetClue = 0

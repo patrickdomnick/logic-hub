@@ -117,7 +117,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (url.pathname.includes('/assets/') || /\/games\/[^/]+\.wasm$/.test(url.pathname)) {
+  if (url.pathname.includes('/assets/')) {
     event.respondWith(
       caches.open(CACHE_NAME).then(async (cache) => {
         const cached = await cache.match(event.request);
@@ -129,6 +129,38 @@ self.addEventListener('fetch', (event) => {
         return fresh;
       }),
     );
+    return;
+  }
+
+  if (/\/games\/[^/]+\.wasm$/.test(url.pathname)) {
+    if (url.searchParams.has('b')) {
+      event.respondWith(
+        caches.open(CACHE_NAME).then(async (cache) => {
+          const cached = await cache.match(event.request);
+          if (cached) return cached;
+          try {
+            const fresh = await fetch(new Request(event.request, { cache: 'no-cache' }));
+            if (fresh.ok) {
+              const keys = await cache.keys();
+              for (const key of keys) {
+                const kUrl = new URL(key.url);
+                if (kUrl.pathname === url.pathname && kUrl.search !== url.search && kUrl.searchParams.has('b')) {
+                  await cache.delete(key);
+                }
+              }
+              await cache.put(event.request, fresh.clone());
+            }
+            return fresh;
+          } catch {
+            const fallback = await cache.match(event.request, { ignoreSearch: true });
+            if (fallback) return fallback;
+            throw new Error('Offline and WASM not cached');
+          }
+        }),
+      );
+      return;
+    }
+    event.respondWith(networkFirstWithTimeout(event, false));
     return;
   }
 

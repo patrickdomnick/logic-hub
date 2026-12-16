@@ -97,16 +97,18 @@ export function attachGameInputHandlers(deps: InputHandlersDeps): void {
           : [];
       const events = samples.length > 0 ? samples : [e];
       let updated = false;
+      const prevBlockedSeq = sim.getSnapshot().audio.blockedSeq;
       for (const sample of events) {
         const sHit = sample === e ? hit : pointerToWorld(sample.clientX, sample.clientY);
         if (sHit && sim.updateDrag(sHit.wx, sHit.wz) >= 0) {
           updated = true;
         }
       }
-      if (updated) {
+      const blockedFired = sim.getSnapshot().audio.blockedSeq > prevBlockedSeq;
+      if (updated || blockedFired) {
         clearHoldTimer();
         const snap = deps.runSimStep(0);
-        deps.persistActiveRun(snap);
+        if (updated) deps.persistActiveRun(snap);
         deps.markDirty();
       } else if (!isHoldGame) {
         deps.markDirty();
@@ -140,11 +142,15 @@ export function attachGameInputHandlers(deps: InputHandlersDeps): void {
     }
 
     const hit = pointerToWorld(e.clientX, e.clientY);
+    const sim = deps.getSim();
     if (!hit || !commit) {
+      if (wasDraggingNode) {
+        sim.endDrag(hit?.wx ?? -999, hit?.wz ?? -999);
+        deps.runSimStep(0);
+      }
       deps.markDirty();
       return;
     }
-    const sim = deps.getSim();
     const changed = wasDraggingNode ? sim.endDrag(hit.wx, hit.wz) : sim.tapWorld(hit.wx, hit.wz);
     const snap = deps.runSimStep(0);
     if (changed) deps.persistActiveRun(snap);

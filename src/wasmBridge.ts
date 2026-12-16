@@ -1,5 +1,7 @@
 import { reportClientError } from './errorReporter';
 
+declare const __APP_BUILD_ID__: string | undefined;
+
 export interface SimExports {
   memory: WebAssembly.Memory;
   sim_reset: () => void;
@@ -215,9 +217,11 @@ export class WasmSimulation {
     };
 
     try {
-      const response = await fetch(wasmUrl, { cache: 'no-cache' });
+      const buildId = typeof __APP_BUILD_ID__ === 'string' && __APP_BUILD_ID__.length > 0 ? __APP_BUILD_ID__ : '';
+      const versionedUrl = buildId && !wasmUrl.includes('?') ? `${wasmUrl}?b=${encodeURIComponent(buildId)}` : wasmUrl;
+      const response = await fetch(versionedUrl, { cache: 'no-cache' });
       if (!response.ok) {
-        throw new Error(`HTTP ${response.status} loading ${wasmUrl}`);
+        throw new Error(`HTTP ${response.status} loading ${versionedUrl}`);
       }
       let result: WebAssembly.WebAssemblyInstantiatedSource;
       if (typeof WebAssembly.instantiateStreaming === 'function') {

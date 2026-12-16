@@ -667,9 +667,9 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
           badgeGlow = cEmerald * 0.46;
         }
 
-        let bShad = 1.0 - smoothstep(0.21, 0.27, dDia);
-        let bFill = 1.0 - smoothstep(0.185, 0.215, dDia);
-        let bRing = 1.0 - smoothstep(0.016, 0.032, abs(dDia - 0.198));
+        let bShad = 1.0 - smoothstep(0.23, 0.29, dDia);
+        let bFill = 1.0 - smoothstep(0.205, 0.235, dDia);
+        let bRing = 1.0 - smoothstep(0.016, 0.032, abs(dDia - 0.218));
 
         floorCol = mix(floorCol, cFrame * 0.10, bShad * 0.78);
         floorCol = mix(floorCol, badgeBg, bFill * 0.98);
@@ -677,9 +677,9 @@ fn fs_main(in : VsOut) -> @location(0) vec4<f32> {
         floorCol = mix(floorCol, badgeRing, bRing * 0.98);
         hitEmissive += badgeGlow * bRing;
 
-        let bq = vec2<f32>(q.x, -q.y) * 3.85;
+        let bq = vec2<f32>(q.x, -q.y) * 3.25;
         let dS = sdStepsDigit(bq, showDigit);
-        let sFill = 1.0 - smoothstep(0.038, 0.072, dS);
+        let sFill = 1.0 - smoothstep(0.032, 0.062, dS);
         floorCol = mix(floorCol, badgeGlyph, sFill * 0.98);
         hitEmissive += badgeGlow * sFill * 0.32;
       }

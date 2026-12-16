@@ -367,6 +367,7 @@ func (e *Engine) BeginDrag(wx, wz float32) int {
 	e.DragLastCell = cell
 	e.DragPrevCell = -1
 	e.DragEdgeLast = edge
+	e.DragBlockedEdge = -1
 	e.SelectedCell = cell
 	e.refreshDragStepReadout()
 	e.syncBuffers()
@@ -414,12 +415,14 @@ func (e *Engine) UpdateDrag(wx, wz float32) int {
 	}
 	if e.DragLastCell < 0 {
 		e.DragLastCell = cur
+		e.DragBlockedEdge = -1
 		e.SelectedCell = cur
 		e.refreshDragStepReadout()
 		e.syncBuffers()
 		return -1
 	}
 	if cur == e.DragLastCell {
+		e.DragBlockedEdge = -1
 		return -1
 	}
 
@@ -435,9 +438,12 @@ func (e *Engine) UpdateDrag(wx, wz float32) int {
 			break
 		}
 		if e.Edges[ei].Kind != EdgeOpen {
-			e.setAlert(AlertBlocked)
-			e.AudioBlockedSeq++
-			e.syncBuffers()
+			if e.DragBlockedEdge != ei {
+				e.DragBlockedEdge = ei
+				e.setAlert(AlertBlocked)
+				e.AudioBlockedSeq++
+				e.syncBuffers()
+			}
 			break
 		}
 
@@ -451,6 +457,7 @@ func (e *Engine) UpdateDrag(wx, wz float32) int {
 			e.pruneUnanchoredFragments()
 			e.DragPrevCell = e.DragLastCell
 			e.DragLastCell = next
+			e.DragBlockedEdge = -1
 			e.SelectedCell = next
 			e.Settled = false
 			e.recomputeBoard(true)
@@ -463,9 +470,12 @@ func (e *Engine) UpdateDrag(wx, wz float32) int {
 		// Connect forward!
 		ok, alert := e.canAddPathOnEdge(ei)
 		if !ok {
-			e.setAlert(alert)
-			e.AudioBlockedSeq++
-			e.syncBuffers()
+			if e.DragBlockedEdge != ei {
+				e.DragBlockedEdge = ei
+				e.setAlert(alert)
+				e.AudioBlockedSeq++
+				e.syncBuffers()
+			}
 			break
 		}
 		if !e.DragStrokeOpen {
@@ -479,6 +489,7 @@ func (e *Engine) UpdateDrag(wx, wz float32) int {
 		prevVic := e.AudioVictorySeq
 		e.DragPrevCell = e.DragLastCell
 		e.DragLastCell = next
+		e.DragBlockedEdge = -1
 		e.SelectedCell = next
 		e.Settled = false
 		e.recomputeBoard(true)
@@ -606,6 +617,7 @@ func (e *Engine) EndDrag(wx, wz float32) bool {
 	e.DragLastCell = -1
 	e.DragPrevCell = -1
 	e.DragEdgeLast = -1
+	e.DragBlockedEdge = -1
 	e.SelectedCell = -1
 	e.DragStepCount = 0
 	e.DragTargetClue = 0
