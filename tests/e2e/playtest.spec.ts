@@ -149,7 +149,14 @@ test('Mobile iPhone 16 portrait: direct resume, PWA assets, touch raycast, 0-FPS
     motion: window.__GAME_TEST__!.getMotionDiagnostics(),
   }));
   expect(motionStart.motion.enabled).toBe(true);
+  // Software rendering on a busy CI runner can take longer than 600 ms for 3 frames, so wait for them.
+  const motionStartedAt = Date.now();
   await page.waitForTimeout(600);
+  await page.waitForFunction(
+    (from) => window.__GAME_TEST__!.getRendererDiagnostics()!.renderedFrames - from > 2,
+    motionStart.frames,
+    { timeout: 10_000 },
+  );
   const motionEnd = await page.evaluate(() => ({
     frames: window.__GAME_TEST__!.getRendererDiagnostics()!.renderedFrames,
     motion: window.__GAME_TEST__!.getMotionDiagnostics(),
@@ -157,7 +164,8 @@ test('Mobile iPhone 16 portrait: direct resume, PWA assets, touch raycast, 0-FPS
   expect(motionEnd.motion.active).toBe(true);
   expect(motionEnd.motion.clock).toBeGreaterThan(motionStart.motion.clock);
   expect(motionEnd.frames - motionStart.frames).toBeGreaterThan(2);
-  expect(motionEnd.frames - motionStart.frames).toBeLessThan(40);
+  // Capped frame rate: fewer than 40 frames per 600 ms.
+  expect(motionEnd.frames - motionStart.frames).toBeLessThan((40 * (Date.now() - motionStartedAt)) / 600);
 
   // Battery Saver: Undo & Hint pulse settles cleanly to true 0-FPS idle after 4s
   await page.evaluate(() => window.__GAME_TEST__!.setBatterySaver(true));
