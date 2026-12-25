@@ -83,8 +83,8 @@ Search this file with `grep -n` rather than loading it whole. Add a dated delta 
 - **Anchored Trails From/To Nodes (`sim/games/steps/interactions.go`, `solver.go`, `types.go`)**: Trails can now only be created from or to a Number node, the Exit doorway, or an already-connected strand tip (`AlertNeedAnchor` blocks unanchored empty-to-empty stubs); removing an edge automatically prunes any detached empty-only fragment, and `ComputeNextHint` only recommends immediately playable anchored links — guaranteeing every path on the board always carries a live moves-left count, diamond beacon, and invariant pitch.
 - **Build-Pinned WASM Cache Busting & Drag Polish (`src/wasmBridge.ts`, `public/sw.js`, `src/input.ts`, `sim/games/steps/interactions.go`, `graph.go`)**: Pinned all `.wasm` fetches to `?b=__APP_BUILD_ID__` and removed bare cache-first `.wasm` serving from `public/sw.js` (with old-entry eviction and offline fallback) so updated JS/WGSL bundles can never be paired with a stale Service Worker-cached WASM binary (fixing mis-indexed drag highlights, missing diamond badges, and silent cues on iOS PWA reloads). Added `DragBlockedEdge` debounce + immediate blocked-drag audio sync in `src/input.ts`, guaranteed `endDrag` cleanup on `pointercancel`, and immediate overshoot feedback on Start-free boards.
 
-
-
-
-
+## 13. German Localization (`de`) (`2026-12-25`)
+- Added full German (`de`) localization in `src/i18n.ts` covering all 4 games (`Brücken`, `Kammern`, `Pfade`, `Schritte`), rules, deduction tips, alerts, Hub onboarding, Settings, Sync, Leaderboards, Feedback, page `<title>`, and canvas/collection `aria-label` attributes.
+- Upgraded `resolveLocale('auto')` to scan `navigator.languages`, added `isLanguagePref` validation in `src/store.ts`, wired live HUD re-rendering and German Shuffle Name presets (`src/ui/sheets.ts`, `src/main.ts`, `src/ui/hub.ts`), and added responsive wrapping/width guards in `src/style.css` for longer German strings on mobile.
+- Added German parity/auto-detection unit tests (`tests/unit/store-and-i18n.test.mjs`), pinned `locale: 'en-US'` in `tests/e2e/playwright.config.ts`, and added a dedicated `de-DE` mobile E2E test (`tests/e2e/playtest.spec.ts`).
 

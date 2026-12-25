@@ -1016,4 +1016,120 @@ test('Steps game (Mobile & Desktop): sculpted rooms, walls, chevrons, drag, hint
   await dCtx.close();
 });
 
+test('German localization (de): browser auto-detection, live Settings switch, all sheets & zero mobile overflow', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({
+    viewport: { width: 393, height: 852 },
+    deviceScaleFactor: 3,
+    isMobile: true,
+    hasTouch: true,
+    locale: 'de-DE',
+  });
+  const page = await context.newPage();
+  const errors = attachRuntimeGuards(page);
 
+  await page.goto('/');
+  await page.waitForFunction(() => Boolean(window.__GAME_TEST__), null, { timeout: 25_000 });
+  await page.evaluate(() => window.__GAME_TEST__!.stepTicks(6));
+
+  // 1. Auto-detected German Hub onboarding & zero horizontal overflow
+  expect(await page.evaluate(() => document.documentElement.lang)).toBe('de');
+  expect(await page.title()).toContain('Raytracing-Rätsel');
+  await expect(page.locator('#hub-profile-panel')).toContainText('Rätsel-Identität');
+  await expect(page.locator('#hub-game-tabs')).toContainText('Brücken');
+  await expect(page.locator('#hub-game-tabs')).toContainText('Kammern');
+  await expect(page.locator('#hub-game-tabs')).toContainText('Pfade');
+  await expect(page.locator('#hub-game-tabs')).toContainText('Schritte');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+
+  // 2. Start Bridges and verify German HUD + mobile bounds / touch targets
+  await page.click('#btn-hub-continue-bridges');
+  await page.evaluate(() => window.__GAME_TEST__!.stepTicks(6));
+  await expect(page.locator('#btn-hud-undo')).toHaveText('Zurück');
+  await expect(page.locator('#btn-hud-reset')).toHaveText('Neustart');
+  await expect(page.locator('#btn-hud-hint')).toHaveText('Tipp');
+  await expect(page.locator('#btn-hud-levels')).toHaveText('Level');
+  await expect(page.locator('#btn-hud-ranks')).toHaveText('Rangliste');
+  await expect(page.locator('#hud-progress')).toContainText('fertig');
+
+  const hudLayout = await page.evaluate(() => {
+    const doc = document.documentElement;
+    const btns = Array.from(document.querySelectorAll('#hud-bar button, #hud-actions button'))
+      .filter((b) => !(b as HTMLElement).hidden && window.getComputedStyle(b).display !== 'none')
+      .map((b) => {
+        const r = b.getBoundingClientRect();
+        return { id: b.id, left: r.left, right: r.right, height: r.height };
+      });
+    return {
+      overflowX: doc.scrollWidth - window.innerWidth,
+      overflowY: doc.scrollHeight - window.innerHeight,
+      vw: window.innerWidth,
+      btns,
+    };
+  });
+  expect(hudLayout.overflowX).toBeLessThanOrEqual(1);
+  expect(hudLayout.overflowY).toBeLessThanOrEqual(1);
+  for (const b of hudLayout.btns) {
+    expect(b.height, `German HUD button ${b.id} height`).toBeGreaterThanOrEqual(36);
+    expect(b.left, `German HUD button ${b.id} left`).toBeGreaterThanOrEqual(0);
+    expect(b.right, `German HUD button ${b.id} right`).toBeLessThanOrEqual(hudLayout.vw + 1);
+  }
+
+  // 3. Settings live switch: auto -> en -> de
+  await page.evaluate(() => window.__GAME_TEST__!.openSheet('settings'));
+  await expect(page.locator('#select-language')).toHaveValue('auto');
+  await expect(page.locator('#val-audio')).toHaveText('Ein');
+
+  await page.selectOption('#select-language', 'en');
+  expect(await page.evaluate(() => document.documentElement.lang)).toBe('en');
+  await expect(page.locator('#val-audio')).toHaveText('On');
+  await expect(page.locator('#btn-hud-undo')).toHaveText('Undo');
+  await expect(page.locator('#hud-progress')).toContainText('Done');
+
+  await page.selectOption('#select-language', 'de');
+  expect(await page.evaluate(() => document.documentElement.lang)).toBe('de');
+  await expect(page.locator('#val-audio')).toHaveText('Ein');
+  await expect(page.locator('#btn-hud-undo')).toHaveText('Zurück');
+  await expect(page.locator('#hud-progress')).toContainText('fertig');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+
+  // 4. Verify Levels, Rules, Profile/Sync, Leaderboard, and Feedback sheets in German
+  await page.evaluate(() => window.__GAME_TEST__!.openSheet('levels'));
+  await expect(page.locator('#sheet-levels')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+
+  await page.evaluate(() => window.__GAME_TEST__!.openSheet('rules'));
+  await expect(page.locator('#rules-tips-box')).toContainText('Deduktions-Leitfaden');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+
+  await page.evaluate(() => window.__GAME_TEST__!.openSheet('profile'));
+  await page.click('#btn-gen-sync');
+  await expect(page.locator('#sync-code-display')).toContainText('Offline- / Demo-Modus');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+
+  await page.evaluate(() => window.__GAME_TEST__!.openSheet('leaderboard'));
+  await expect(page.locator('#leaderboard-title')).toContainText('Ranglisten');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+
+  await page.evaluate(() => window.__GAME_TEST__!.openSheet('feedback'));
+  await expect(page.locator('#sheet-feedback')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+
+  // 5. Reload persists explicit 'de' preference
+  await page.reload();
+  await page.waitForFunction(() => Boolean(window.__GAME_TEST__), null, { timeout: 25_000 });
+  const reloaded = await page.evaluate(() => ({
+    langAttr: document.documentElement.lang,
+    storedLang: window.__GAME_TEST__!.getStoreSnapshot().settings.language,
+    undoLabel: document.getElementById('btn-hud-undo')?.textContent,
+  }));
+  expect(reloaded.langAttr).toBe('de');
+  expect(reloaded.storedLang).toBe('de');
+  expect(reloaded.undoLabel).toBe('Zurück');
+
+  const diag = await page.evaluate(() => window.__GAME_TEST__!.getRendererDiagnostics());
+  expect(diag?.validationErrors ?? []).toEqual([]);
+  expect(errors).toEqual([]);
+  await context.close();
+});

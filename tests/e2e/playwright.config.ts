@@ -11,6 +11,7 @@ export default defineConfig({
   outputDir: '../../test-results',
   use: {
     baseURL: 'http://localhost:4173',
+    locale: 'en-US',
     viewport: { width: 393, height: 852 },
     deviceScaleFactor: 3,
     isMobile: true,

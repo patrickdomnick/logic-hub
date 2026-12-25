@@ -19,7 +19,7 @@
   <body>
     <main id="app-shell" data-haptics="on">
       <div id="board-stage">
-        <canvas id="game-canvas" aria-label="Logic Hub raytraced game board"></canvas>
+        <canvas id="game-canvas" aria-label="Logic Hub raytraced game board" data-i18n-aria="app.canvasAria"></canvas>
         <label
           id="board-haptic-overlay"
           for="ios-haptic-switch"
@@ -78,7 +78,7 @@
           <div id="hub-hero-pillars" class="hub-hero-pillars"></div>
           <section id="hub-profile-panel" class="hub-profile-panel"></section>
 
-          <section class="hub-collection" aria-label="Puzzle collection">
+          <section class="hub-collection" aria-label="Puzzle collection" data-i18n-aria="menu.collectionAria">
             <div class="hub-collection-head">
               <span id="hub-collection-count" class="hub-collection-count">3 Puzzles</span>
               <span class="hub-swipe-hint" data-i18n="menu.swipeHint">Swipe to explore</span>
@@ -195,6 +195,7 @@
               <select id="select-language" class="pill-select">
                 <option value="auto" data-i18n="common.auto">Auto</option>
                 <option value="en">English</option>
+                <option value="de">Deutsch</option>
               </select>
             </label>
           </div>

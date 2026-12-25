@@ -1,12 +1,14 @@
-export type AppLocale = 'en';
+export type AppLocale = 'en' | 'de';
 export type LanguagePref = 'auto' | AppLocale;
 
-export const SUPPORTED_LOCALES: readonly AppLocale[] = ['en'];
+export const SUPPORTED_LOCALES: readonly AppLocale[] = ['en', 'de'];
 
 const EN_TRANSLATIONS = {
   'app.eyebrow': 'CHILL RAYTRACED PUZZLES',
   'app.title': 'Logic Hub',
   'app.subtitle': 'Calm, zero-pressure deduction. Same seeded sequence for every player.',
+  'app.pageTitle': 'Logic Hub — Calm Raytraced Puzzles',
+  'app.canvasAria': 'Logic Hub raytraced game board',
 
   'common.on': 'On',
   'common.off': 'Off',
@@ -187,6 +189,7 @@ const EN_TRANSLATIONS = {
   'profile.genCode': 'Generate Sync Code',
   'profile.redeemPlaceholder': 'LH-XXXX-XX',
   'profile.redeemCta': 'Link Device',
+  'profile.syncOffline': 'Offline / Mock mode',
 
   'menu.kicker': 'Architectural Logic Collection',
   'menu.promise1': 'Unique Logical Path',
@@ -204,6 +207,7 @@ const EN_TRANSLATIONS = {
   'menu.progressLabel': 'Progress',
   'menu.progressCount': '{solved} / {total} solved · {tier}',
   'menu.collection': '{count} Puzzles',
+  'menu.collectionAria': 'Puzzle collection',
   'menu.swipeHint': 'Swipe to explore',
   'menu.nowPlaying': 'Now Playing',
   'menu.howItPlays': 'How it plays',
@@ -265,17 +269,292 @@ const EN_TRANSLATIONS = {
 
 export type TranslationKey = keyof typeof EN_TRANSLATIONS;
 
+const DE_TRANSLATIONS: Record<TranslationKey, string> = {
+  'app.eyebrow': 'ENTSPANNTE RAYTRACING-RÄTSEL',
+  'app.title': 'Logic Hub',
+  'app.subtitle': 'Ruhige Logik ohne Zeitdruck. Dieselbe Seed-Folge für alle.',
+  'app.pageTitle': 'Logic Hub — Entspannte Raytracing-Rätsel',
+  'app.canvasAria': 'Logic Hub Raytracing-Spielfeld',
+
+  'common.on': 'Ein',
+  'common.off': 'Aus',
+  'common.auto': 'Auto',
+  'common.close': 'Schließen',
+  'common.resume': 'Weiter',
+  'common.save': 'Speichern',
+  'common.cancel': 'Abbrechen',
+  'common.retry': 'Erneut',
+  'common.play': 'Spielen',
+  'common.continue': 'Weiterspielen',
+  'common.replay': 'Nochmal',
+  'common.replayClean': 'Ohne Tipp wiederholen',
+  'common.next': 'Nächstes Level',
+  'common.undo': 'Zurück',
+  'common.reset': 'Neustart',
+  'common.hint': 'Tipp',
+  'common.hub': 'Hub',
+  'common.levels': 'Level',
+  'common.rules': 'Regeln',
+  'common.settings': 'Einstellungen',
+  'common.profile': 'Sync',
+  'common.ranks': 'Rangliste',
+  'common.feedback': 'Feedback',
+  'common.send': 'Senden',
+  'common.you': 'DU',
+
+  'game.bridges.name': 'Brücken',
+  'game.bridges.tagline': 'Verbinde alle Inseln mit der genauen Brückenzahl zu einem einzigen Netzwerk.',
+  'game.bridges.tier1': 'Stufe 1 · Klassisch',
+  'game.bridges.tier2': 'Stufe 2 · Sperrblöcke',
+  'game.bridges.tier3': 'Stufe 3 · Überführungen',
+  'game.bridges.tier4': 'Stufe 4 · Kombiniert',
+  'game.bridges.rule1': 'Verbinde Stationen waagerecht oder senkrecht mit 1 oder 2 parallelen Brücken. Dazwischenliegende Stationen blockieren direkte Verbindungen.',
+  'game.bridges.rule2': 'Erfülle bei jeder Station exakt die Zielzahl und verbinde alle Stationen zu einem einzigen Netzwerk.',
+  'game.bridges.rule3': 'Sperrblöcke unterbrechen Sichtlinien — Brücken können nicht durch sie hindurchführen.',
+  'game.bridges.rule4': 'Überführungen lassen eine waagerechte und eine senkrechte Brücke übereinander kreuzen, ohne sie zu verbinden.',
+  'game.bridges.rule5': 'Steuerung: Ziehe oder tippe Stationen/Korridore zum Wechseln der Brücken. Rechtsklick (Desktop) entfernt. Z Zurück · R Neustart · H Tipp.',
+
+  'game.chambers.name': 'Kammern',
+  'game.chambers.tagline': 'Platziere 2 Sternprismen pro Zeile, Spalte und Kammer — ohne dass sie sich berühren.',
+  'game.chambers.tier1': 'Stufe 1 · Geführt',
+  'game.chambers.tier2': 'Stufe 2 · Säulen',
+  'game.chambers.tier3': 'Stufe 3 · Sonderkammern',
+  'game.chambers.tier4': 'Stufe 4 · Verbundfelder',
+  'game.chambers.rule1': 'Platziere 2 Sternprismen in jeder Zeile und Spalte. Standardkammern enthalten ebenfalls 2 Prismen.',
+  'game.chambers.rule2': 'Keine zwei Sternprismen dürfen sich berühren, auch nicht diagonal — alle 8 Nachbarfelder bleiben frei.',
+  'game.chambers.rule3': 'Basaltsäulen können keine Prismen tragen. Mit 1 oder 3 markierte Sonderkammern verlangen genau diese Anzahl.',
+  'game.chambers.rule4': 'Verbundfelder leuchten paarweise: Entweder tragen beide Felder ein Prisma oder keines von beiden.',
+  'game.chambers.rule5': 'Steuerung: Tippe ein Feld zum Platzieren oder Entfernen eines Sternprismas. Halten oder Ziehen setzt ×-Markierungen; Rechtsklick (Desktop) schaltet × um. Z Zurück · R Neustart · H Tipp.',
+
+  'game.trails.name': 'Pfade',
+  'game.trails.tagline': 'Zeichne eine geschlossene Schleife, die jede Zahl zwischen Zickzack-Barrieren erfüllt.',
+  'game.trails.tier1': 'Stufe 1 · 3×3 Zickzack',
+  'game.trails.tier2': 'Stufe 2 · 4×4 Zickzack',
+  'game.trails.tier3': 'Stufe 3 · 5×5 Zickzack',
+  'game.trails.tier4': 'Stufe 4 · 6×6 Zickzack',
+  'game.trails.rule1': 'Zeichne eine einzige geschlossene Schleife entlang der Rasterkanten ohne Kreuzungen oder Abzweigungen.',
+  'game.trails.rule2': 'Jedes Zahlenfeld (1–3) muss auf genau so vielen seiner vier Seiten von der Schleife berührt werden.',
+  'game.trails.rule3': 'Basalt-Sperrfelder versiegeln alle vier Seiten; Obsidian-Sperrkanten versiegeln eine einzelne Seite.',
+  'game.trails.rule4': 'Eckleuchten (ab 4×4) sind leuchtende Pfosten an Kreuzungspunkten, durch die deine Schleife verlaufen muss.',
+  'game.trails.rule5': 'Steuerung: Tippe eine Kante für einen Pfad, ziehe entlang der Kanten zum Zeichnen, halte oder klicke rechts für ×. Z Zurück · R Neustart · H Tipp.',
+  'game.trails.genre': 'Rundweg-Logik · Slitherlink',
+  'game.trails.summaryGoal': 'Zeichne eine einzige geschlossene Schleife, sodass jede Zahl die Pfadkanten um ihr Feld zählt.',
+  'game.trails.summaryControls': 'Kante antippen für Pfad · Entlang der Kanten ziehen · Halten oder ziehen für ×-Markierungen.',
+  'game.trails.summaryProgression': '100 Seed-Bretter im Zickzack von 3×3 bis 6×6 — erst mit Sperrfeldern und Barrieren, dann rein klassisch.',
+  'game.trails.chip1': 'Zickzack-Kurve',
+  'game.trails.chip2': 'Basalt-Sperrfelder',
+  'game.trails.chip3': 'Obsidian-Barrieren',
+  'game.trails.chip4': 'Eckleuchten',
+  'game.trails.tip1': 'Null Kanten — ein 0-Hinweis (oder ein Sperrfeld) schließt alle vier Kanten aus, streiche sie ab.',
+  'game.trails.tip2': 'Sackgassen — jeder Knoten braucht genau 0 oder 2 Pfade; eine Ecke mit nur einem freien Ausgang muss weiterführen.',
+  'game.trails.tip3': 'Eck-Dreier — eine 3 neben einer 1 oder in einer Rasterecke erzwingt ihre beiden Außenkanten für die Schleife.',
+
+  'game.steps.name': 'Schritte',
+  'game.steps.tagline': 'Webe einen durchgehenden Pfad über jedes Feld mit exakt so vielen freien Schritten pro Zahl bis zum Ausgang.',
+  'game.steps.tier1': 'Stufe 1 · Schmale Streifen',
+  'game.steps.tier2': 'Stufe 2 · Räume & Wände',
+  'game.steps.tier3': 'Stufe 3 · Richtungshallen',
+  'game.steps.tier4': 'Stufe 4 · Meisterhöfe',
+  'game.steps.rule1': 'Zeichne einen durchgehenden, kreuzungsfreien Pfad über alle begehbaren Felder bis durch das leuchtende Ausgangstor.',
+  'game.steps.rule2': 'Gehe von jedem Zahlenfeld (1–7) über genau so viele leere Felder, bevor du die nächste Zahl oder den Ausgang erreichst.',
+  'game.steps.rule3': 'Frühe Bretter markieren die Startzahl mit einem goldenen Start-Ring; später musst du den Anfang selbst herleiten.',
+  'game.steps.rule4': 'Raumausschnitte & Basalt-Sperrblöcke verengen Gänge; Obsidian-Trennwände sperren Kanten; Messing-Richtungspfeile erzwingen die Austrittsrichtung.',
+  'game.steps.rule5': 'Steuerung: Ziehe von oder zu einer Zahl, dem Ausgang oder einer offenen Pfadspitze zum Zeichnen oder Zurückziehen. Tippe eine Verbindung zum Umschalten; Rechtsklick (Desktop) setzt Kanten-Notizen. Z Zurück · R Neustart · H Tipp.',
+  'game.steps.genre': 'Pfad-Logik · Schritt für Schritt',
+  'game.steps.summaryGoal': 'Besuche jedes Feld in einem Pfad und lege je Zahl genau so viele leere Schritte bis zur nächsten Zahl oder zum Ausgang zurück.',
+  'game.steps.summaryControls': 'Von/zu Zahl, Ausgang oder Spitze ziehen · Verbindung antippen · Live-Countdown & Restschritt-Rauten beachten.',
+  'game.steps.summaryProgression': '100 Seed-Bretter von 2×6-Streifen bis zu 7×7-Innenhöfen mit Start-Markierung, Trennwänden und Richtungspfeilen.',
+  'game.steps.chip1': 'Geformte Innenhöfe',
+  'game.steps.chip2': 'Basalt-Sperrblöcke',
+  'game.steps.chip3': 'Trennwände',
+  'game.steps.chip4': 'Richtungspfeile',
+  'game.steps.tip1': 'Vom Ausgang rückwärts denken — das Ausgangstor nutzt eine Seite; verfolge rückwärts, welche Zahl es exakt erreicht.',
+  'game.steps.tip2': 'Erzwungene Ecken — jedes leere Feld braucht Eingang und Ausgang; eine Ecke mit nur zwei offenen Seiten ist sofort festgelegt.',
+  'game.steps.tip3': 'Einbahn-Fluss & Taschen — Messing-Pfeile legen ihren Ausgangsschritt sofort fest und zeigen die Laufrichtung im Raum.',
+
+  'menu.continueSub': 'Level {n} · {grid}',
+  'menu.dailyTitle': 'Tagesrätsel',
+  'menu.dailyOpen': 'Täglich · {date}',
+  'menu.dailyDoneClean': 'Täglich ✓',
+  'menu.dailyDoneHinted': 'Täglich • Tipp',
+  'menu.installIos': 'Tippe in Safari auf Teilen → Zum Home-Bildschirm für Vollbild-Offline-Spiel.',
+  'menu.installMac': 'Wähle in Safari Ablage → Zum Dock hinzufügen für den Desktop-App-Modus.',
+  'menu.installCta': 'PWA installieren',
+
+  'hud.level': 'Level {n}',
+  'hud.daily': 'Täglich',
+  'hud.progress': '{done}/{total} fertig',
+  'hud.hintedPill': 'Mit Tipp',
+
+  'alert.crossing': 'Brücken können sich hier nicht kreuzen',
+  'alert.capacity': 'Station ist bereits voll',
+  'alert.disconnected': 'Alle Stationen müssen ein Netzwerk bilden',
+  'hint.added': 'Tipp: Markierte Brücke bauen',
+  'hint.removed': 'Tipp: Rote Brücke entfernen',
+  'hint.none': 'Noch kein Tipp verfügbar',
+
+  'chambers.alert.touching': 'Prismen dürfen sich nicht berühren, auch nicht diagonal',
+  'chambers.alert.rowFull': 'Zeile hat bereits 2 Prismen',
+  'chambers.alert.colFull': 'Spalte hat bereits 2 Prismen',
+  'chambers.alert.roomFull': 'Kammer-Anzahl ist bereits erreicht',
+  'chambers.alert.locked': 'Feld ist gesperrt',
+  'chambers.alert.linked': 'Verbund-Partnerfeld ist blockiert oder berührt ein Prisma',
+  'chambers.hint.room': 'Tipp: Die Kammer-Vorgabe erzwingt dieses Sternprisma',
+  'chambers.hint.remove': 'Tipp: Markiertes Konflikt-Prisma entfernen',
+  'chambers.hint.line': 'Tipp: Zeilen- oder Spalten-Vorgabe erzwingt dieses Sternprisma',
+  'chambers.hint.squeeze': 'Tipp: Übrige Felder erzwingen dieses Sternprisma',
+  'chambers.hint.linked': 'Tipp: Verbundfelder erzwingen dieses Sternprismen-Paar',
+  'chambers.hint.deduction': 'Tipp: Logik schließt jede andere Option aus',
+
+  'trails.alert.blocked': 'Kante ist durch eine Barriere blockiert',
+  'trails.alert.branch': 'Schleifenecken dürfen sich nicht dreifach verzweigen',
+  'trails.alert.clueFull': 'Zielzahl dieses Feldes ist bereits erreicht',
+  'trails.alert.splitLoop': 'Schleife zu früh geschlossen oder geteilt — es muss ein einziger Rundweg mit allen Hinweisen entstehen',
+  'trails.alert.beaconMissed': 'Die Schleife muss durch jede Eckleuchte verlaufen',
+
+  'steps.alert.blocked': 'Pfad ist durch eine Wand oder einen Monolithen blockiert',
+  'steps.alert.branch': 'Der Pfad darf nicht verzweigen — Ausgang und markierter Start haben nur eine Verbindung',
+  'steps.alert.wrongSteps': 'Anzahl leerer Schritte passt nicht zu dieser Zahl',
+  'steps.alert.chevron': 'Der Pfad muss Richtungspfeile in Pfeilrichtung verlassen',
+  'steps.alert.closedLoop': 'Der Pfad darf keine geschlossene Schleife bilden',
+  'steps.alert.deadEnd': 'Keine Schritte mehr — keine Zahl und kein Ausgang angrenzend',
+  'steps.alert.needAnchor': 'Starte Pfade von oder zu einer Zahl, dem Ausgang oder einer aktiven Spitze',
+
+  'levels.title': 'Level',
+  'levels.legend': '✓ Ohne Tipp (Rangliste) · • Mit Tipp (Nächstes frei)',
+  'levels.endlessTitle': 'Endlosfolge (101+)',
+
+  'rules.title': 'Spielregeln',
+
+  'complete.badgeClean': '✓ OHNE TIPP GELÖST',
+  'complete.badgeHinted': '• MIT TIPP GELÖST',
+  'complete.title': 'Rätsel gelöst',
+  'complete.cleanNote': 'Zählt für die Rangliste ohne Tipps.',
+  'complete.hintedNote': 'Nächstes Level freigeschaltet! Da Tipps genutzt wurden, zählt dieser Lauf nicht für die Rangliste — jederzeit ohne Tipps wiederholbar.',
+
+  'update.title': 'Update bereit',
+  'update.sub': 'Tippen für neue Version',
+  'update.cta': 'Aktualisieren',
+
+  'settings.title': 'Einstellungen',
+  'settings.theme': 'Materialpalette',
+  'settings.audio': 'Ton',
+  'settings.music': 'Ambient-Musik',
+  'settings.haptics': 'Haptik',
+  'settings.battery': 'Stromsparmodus (ruhige Szenen)',
+  'settings.audioNote': 'Ausgeschalteter Ton unterbricht Spotify, Podcasts oder andere Apps nie.',
+  'settings.batteryNote': 'Der Stromsparmodus pausiert Umgebungsbewegungen und begrenzt die Auflösung für echte 0-FPS im Leerlauf.',
+  'settings.autoCrossout': 'Ungültige Felder automatisch markieren',
+  'settings.solarAuto': '24h-Sonnenzeit synchronisieren',
+  'settings.solarHour': 'Sonnenzeit ({hour}:00)',
+  'settings.language': 'Sprache',
+
+  'profile.title': 'Geräte-Sync',
+  'profile.name': 'Anzeigename',
+  'profile.syncDesc': 'Erzeuge einen Einmalcode für ein anderes Gerät oder gib den Code deines anderen Geräts ein.',
+  'profile.genCode': 'Sync-Code erzeugen',
+  'profile.redeemPlaceholder': 'LH-XXXX-XX',
+  'profile.redeemCta': 'Gerät verbinden',
+  'profile.syncOffline': 'Offline- / Demo-Modus',
+
+  'menu.kicker': 'Architektonische Logiksammlung',
+  'menu.promise1': 'Eindeutiger Lösungsweg',
+  'menu.promise2': '100 kuratierte Seeds + Täglich',
+  'menu.promise3': 'Rangliste ohne Tipps',
+  'menu.welcomeNew': 'Wähle deinen Rätselnamen — lokal gespeichert und bereit für globale Ranglisten.',
+  'menu.welcomeBack': 'Willkommen zurück, {name}. Mach weiter oder wechsle das Rätsel.',
+  'menu.nameLabel': 'Rätsel-Identität',
+  'menu.namePlaceholder': 'Anzeigename eingeben…',
+  'menu.shuffleName': 'Zufallsname',
+  'menu.editIdentity': 'Ändern',
+  'menu.saveIdentity': 'Speichern',
+  'menu.goalLabel': 'Ziel',
+  'menu.controlsLabel': 'Steuerung',
+  'menu.progressLabel': 'Fortschritt',
+  'menu.progressCount': '{solved} / {total} gelöst · {tier}',
+  'menu.collection': '{count} Rätsel',
+  'menu.collectionAria': 'Rätselsammlung',
+  'menu.swipeHint': 'Wischen zum Entdecken',
+  'menu.nowPlaying': 'Aktiv',
+  'menu.howItPlays': 'So funktioniert es',
+  'menu.prevGame': 'Vorheriges Rätsel',
+  'menu.nextGame': 'Nächstes Rätsel',
+
+  'game.bridges.genre': 'Netzwerk-Logik · Hashi',
+  'game.bridges.summaryGoal': 'Verbinde jede Insel zu einem einzigen Graphen passend zur Zielzahl jeder Insel.',
+  'game.bridges.summaryControls': 'Korridor antippen oder zwischen Inseln ziehen zum Bauen, Verdoppeln oder Löschen.',
+  'game.bridges.summaryProgression': '100 Seed-Bretter von 4×4-Inseln bis zu 3D-Überführungen.',
+  'game.bridges.chip1': 'Einzel- & Doppelbrücken',
+  'game.bridges.chip2': '3D-Überführungen',
+  'game.bridges.chip3': 'Leuchtende Kanten',
+  'game.bridges.chip4': 'Keine Kreuzungen',
+  'game.bridges.tip1': 'Ecken- & Randsättigung — eine 4 in der Ecke oder 6 am Rand legt sofort Doppelbrücken zu allen offenen Nachbarn fest.',
+  'game.bridges.tip2': 'Zusammenhalt wahren — zwei benachbarte 1er oder doppelte 2er dürfen keine isolierte Inselgruppe abspalten.',
+  'game.bridges.tip3': 'Zielzahl-Ausschluss — sobald eine Insel ihre volle Zahl erreicht, schließen sich übrige Korridore und engen Nachbarn ein.',
+
+  'game.chambers.genre': 'Gebiets-Logik · Sternkammer',
+  'game.chambers.summaryGoal': 'Platziere Sternprismen nach Vorgabe in jeder Zeile, Spalte und Kammer ohne Berührung.',
+  'game.chambers.summaryControls': 'Feld antippen für Prisma · Halten oder über Felder ziehen für ×-Markierungen.',
+  'game.chambers.summaryProgression': '100 Seed-Kammern mit Basaltsäulen, 1/3-Kammern und Verbundfeldern.',
+  'game.chambers.chip1': 'Keine Berührung',
+  'game.chambers.chip2': 'Basaltsäulen',
+  'game.chambers.chip3': '1- & 3-Kammern',
+  'game.chambers.chip4': 'Verbundfelder',
+  'game.chambers.tip1': 'Liniensättigung — eine fertige Kammer oder Zeile streicht übrige offene Felder aus und lässt die Randpunkte aufleuchten.',
+  'game.chambers.tip2': '4er-Streifen-Zwang — eine 2-Prismen-Kammer auf einer geraden 4er-Reihe drängt Prismen in getrennte Felder.',
+  'game.chambers.tip3': '1×2-Paarschatten — sind zwei Nachbarfelder in einer Kammer oder Linie erzwungen, scheiden alle gemeinsamen Nachbarn aus.',
+  'game.chambers.tip4': '2×2-Blocklimit — jedes 2×2-Quadrat fasst höchstens 1 Prisma; drei ausgeschlossene Ecken legen das vierte Feld fest.',
+
+  'rules.tipsTitle': 'Deduktions-Leitfaden',
+
+  'leaderboard.title': 'Ranglisten',
+  'leaderboard.tabProgress': 'Level-Fortschritt',
+  'leaderboard.tabDaily': 'Tagesrätsel',
+  'leaderboard.noteHintFree': 'Nur Level ohne Tipps zählen für die Rangliste.',
+  'leaderboard.mockNote': 'Offline- / Demo-Modus aktiv. Verbinde Cloudflare D1 für globale Ranglisten.',
+  'leaderboard.outbox': '{count} Abschluss/Abschlüsse warten auf Online-Synchronisierung.',
+  'leaderboard.empty': 'Noch keine Abschlüsse ohne Tipps gespeichert.',
+  'leaderboard.statProgress': '{count} ohne Tipp · Lv {max}',
+  'leaderboard.statDaily': '{count} täglich ohne Tipp',
+
+  'feedback.title': 'Feedback & Fehler',
+  'feedback.catBug': 'Fehler',
+  'feedback.catIdea': 'Idee',
+  'feedback.catFeedback': 'Feedback',
+  'feedback.placeholder': 'Sag uns, was gut lief oder was kaputt ist…',
+  'feedback.sent': 'Danke! Für den GitHub-Issues-Sync vorgemerkt.',
+
+  'unsupported.title': 'WebGPU erforderlich',
+  'unsupported.body': 'Diese Raytracing-App benötigt einen WebGPU-fähigen Browser (iOS/macOS Safari 26+, Chrome oder Edge).',
+
+  'theme.0': 'Juwelen-Atelier',
+  'theme.1': 'Cyber-Arcade',
+  'theme.2': 'Sonnenatelier',
+  'theme.3': 'Kathedralenglas',
+};
+
 export const TRANSLATIONS: Record<AppLocale, Record<TranslationKey, string>> = {
   en: EN_TRANSLATIONS,
+  de: DE_TRANSLATIONS,
 };
 
 let currentPref: LanguagePref = 'auto';
 
+export function isLanguagePref(value: unknown): value is LanguagePref {
+  return value === 'auto' || (typeof value === 'string' && value in TRANSLATIONS);
+}
+
 export function resolveLocale(pref: LanguagePref): AppLocale {
   if (pref !== 'auto' && pref in TRANSLATIONS) return pref;
   if (typeof navigator !== 'undefined') {
-    const lang = (navigator.language || 'en').toLowerCase().slice(0, 2);
-    if (lang in TRANSLATIONS) return lang as AppLocale;
+    const candidates =
+      Array.isArray(navigator.languages) && navigator.languages.length > 0
+        ? navigator.languages
+        : [navigator.language || 'en'];
+    for (const raw of candidates) {
+      const lang = raw.toLowerCase().split(/[-_]/)[0];
+      if (lang in TRANSLATIONS) return lang as AppLocale;
+    }
   }
   return 'en';
 }
@@ -304,8 +583,11 @@ export function t(key: TranslationKey, params?: Record<string, string | number>)
   return text;
 }
 
-/** Hydrates all `[data-i18n]` text nodes and `[data-i18n-placeholder]` attributes in the DOM. */
+/** Hydrates all `[data-i18n]` text nodes, `[data-i18n-aria]`, and `[data-i18n-placeholder]` attributes in the DOM. */
 export function hydrateI18n(root: ParentNode = document): void {
+  if (typeof document !== 'undefined' && root === document) {
+    document.title = t('app.pageTitle');
+  }
   root.querySelectorAll<HTMLElement>('[data-i18n]').forEach((node) => {
     const key = node.dataset.i18n as TranslationKey | undefined;
     if (key) node.textContent = t(key);

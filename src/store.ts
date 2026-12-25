@@ -1,4 +1,4 @@
-import type { LanguagePref } from './i18n';
+import { isLanguagePref, type LanguagePref } from './i18n.ts';
 
 export const STORE_VERSION = 1;
 const STORAGE_KEY = 'logic-hub-store-v1';
@@ -168,6 +168,7 @@ export function migrateStore(raw: unknown): AppStore {
     base.settings = {
       ...base.settings,
       ...obj.settings,
+      language: isLanguagePref(obj.settings.language) ? obj.settings.language : 'auto',
       autoCrossout: typeof obj.settings.autoCrossout === 'boolean' ? obj.settings.autoCrossout : true,
       musicEnabled: typeof obj.settings.musicEnabled === 'boolean' ? obj.settings.musicEnabled : true,
     };

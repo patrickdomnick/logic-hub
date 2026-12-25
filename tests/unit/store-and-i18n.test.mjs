@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { dateKeyToNumber, formatDateKey } from '../../src/clock.ts';
-import { setLanguagePref, t } from '../../src/i18n.ts';
+import {
+  SUPPORTED_LOCALES,
+  TRANSLATIONS,
+  isLanguagePref,
+  resolveLocale,
+  setLanguagePref,
+  t,
+} from '../../src/i18n.ts';
 import {
   countCleanDailies,
   countCleanLevels,
@@ -114,4 +121,62 @@ test('i18n interpolation and clock date key formatting', () => {
   const key = formatDateKey(new Date(Date.UTC(2026, 0, 15, 12, 0, 0)));
   assert.equal(key, '20260115');
   assert.equal(dateKeyToNumber(key), 20260115);
+});
+
+test('German localization: parity, placeholders, interpolation, auto-detection & migration', () => {
+  assert.ok(SUPPORTED_LOCALES.includes('en'));
+  assert.ok(SUPPORTED_LOCALES.includes('de'));
+
+  const placeholderTokens = (text) => Array.from(text.matchAll(/\{[^}]+\}/g), (m) => m[0]).sort();
+  const enKeys = Object.keys(TRANSLATIONS.en);
+  const deKeys = Object.keys(TRANSLATIONS.de);
+  assert.deepEqual(deKeys.sort(), [...enKeys].sort());
+  for (const key of enKeys) {
+    assert.ok(TRANSLATIONS.de[key].trim().length > 0, `Empty German translation for ${key}`);
+    assert.deepEqual(
+      placeholderTokens(TRANSLATIONS.de[key]),
+      placeholderTokens(TRANSLATIONS.en[key]),
+      `Placeholder mismatch for ${key}`,
+    );
+  }
+
+  setLanguagePref('de');
+  assert.equal(t('hud.progress', { done: 2, total: 5 }), '2/5 fertig');
+  assert.equal(t('game.bridges.name'), 'Brücken');
+  assert.equal(t('game.chambers.name'), 'Kammern');
+  assert.equal(t('game.trails.name'), 'Pfade');
+  assert.equal(t('game.steps.name'), 'Schritte');
+  assert.equal(t('profile.syncOffline'), 'Offline- / Demo-Modus');
+
+  const origDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const setNav = (nav) => Object.defineProperty(globalThis, 'navigator', { value: nav, configurable: true });
+  try {
+    setNav({ language: 'de-DE', languages: ['de-DE'] });
+    assert.equal(resolveLocale('auto'), 'de');
+    assert.equal(resolveLocale('en'), 'en');
+
+    setNav({ language: 'de-AT', languages: ['de-AT'] });
+    assert.equal(resolveLocale('auto'), 'de');
+
+    setNav({ language: 'fr-FR', languages: ['fr-FR', 'de-CH'] });
+    assert.equal(resolveLocale('auto'), 'de');
+    assert.equal(resolveLocale('en'), 'en');
+
+    setNav({ language: 'fr-FR', languages: ['fr-FR'] });
+    assert.equal(resolveLocale('auto'), 'en');
+    assert.equal(resolveLocale('de'), 'de');
+  } finally {
+    if (origDesc) Object.defineProperty(globalThis, 'navigator', origDesc);
+    else delete globalThis.navigator;
+    setLanguagePref('en');
+  }
+
+  assert.equal(isLanguagePref('auto'), true);
+  assert.equal(isLanguagePref('en'), true);
+  assert.equal(isLanguagePref('de'), true);
+  assert.equal(isLanguagePref('fr'), false);
+  assert.equal(isLanguagePref(null), false);
+
+  assert.equal(migrateStore({ settings: { language: 'de' } }).settings.language, 'de');
+  assert.equal(migrateStore({ settings: { language: 'xx' } }).settings.language, 'auto');
 });

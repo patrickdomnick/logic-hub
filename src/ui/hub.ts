@@ -1,21 +1,27 @@
 import type { BackendClient } from '../backend';
 import { GAME_REGISTRY } from '../games/registry';
 import type { GamePlugin } from '../games/types';
-import { t } from '../i18n';
+import { getLocale, t } from '../i18n';
 import { AVATAR_COLORS, countCleanLevels, getGameProgress, saveStore, type AppStore } from '../store';
 import { buildGameGlyphSvg, buildGamePreviewSvg } from './hubPreviews';
 
 const NAME_ADJECTIVES = ['Brass', 'Amber', 'Cedar', 'Quiet', 'Prism', 'Solar', 'Jade', 'Cobalt', 'Onyx', 'Swift'];
 const NAME_NOUNS = ['Compass', 'Starling', 'Weaver', 'Falcon', 'Draft', 'Quartz', 'Harbor', 'Lens', 'Vesper', 'Beacon'];
+const NAME_PREFIXES_DE = ['Messing', 'Bernstein', 'Zeder', 'Prisma', 'Solar', 'Jade', 'Kobalt', 'Onyx', 'Silber', 'Nord'];
+const NAME_NOUNS_DE = ['Kompass', 'Falke', 'Quarz', 'Hafen', 'Linse', 'Stern', 'Anker', 'Turm', 'Bogen', 'Leuchte'];
 
 function pickShuffleName(current: string): string {
+  const isDe = getLocale() === 'de';
+  const prefixes = isDe ? NAME_PREFIXES_DE : NAME_ADJECTIVES;
+  const nouns = isDe ? NAME_NOUNS_DE : NAME_NOUNS;
+  const sep = isDe ? '-' : ' ';
   for (let i = 0; i < 8; i++) {
-    const a = NAME_ADJECTIVES[Math.floor(Math.random() * NAME_ADJECTIVES.length)];
-    const b = NAME_NOUNS[Math.floor(Math.random() * NAME_NOUNS.length)];
-    const candidate = `${a} ${b}`;
+    const a = prefixes[Math.floor(Math.random() * prefixes.length)];
+    const b = nouns[Math.floor(Math.random() * nouns.length)];
+    const candidate = `${a}${sep}${b}`;
     if (candidate !== current) return candidate;
   }
-  return 'Amber Compass';
+  return isDe ? 'Bernstein-Kompass' : 'Amber Compass';
 }
 
 function getTierForLevel(plugin: GamePlugin, idx: number): string {

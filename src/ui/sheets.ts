@@ -1,7 +1,7 @@
 import type { Soundscape } from '../audio/soundscape';
 import type { BackendClient, LeaderboardEntry, LeaderboardKind } from '../backend';
 import { getGamePlugin } from '../games/registry';
-import { getLocale, hydrateI18n, setLanguagePref, t } from '../i18n';
+import { getLocale, hydrateI18n, isLanguagePref, setLanguagePref, t } from '../i18n';
 import { isIosDevice, isMacSafari, isStandalonePwa, type InstallPromptController } from '../pwa';
 import type { WebGPURaytracer } from '../renderer/webgpu';
 import {
@@ -107,6 +107,7 @@ export interface SheetsDeps {
   getSnapshot: () => SimSnapshot;
   getLocalSolarHours: () => number;
   applySolarAndTheme: () => void;
+  onLanguageChange: () => void;
   startGameLevel: (gameId: string, idx?: number) => Promise<void>;
   startGameDaily: (gameId: string, dateKeyNum?: number) => Promise<void>;
   restartCurrent: () => void;
@@ -363,6 +364,7 @@ export function createSheetsController(deps: SheetsDeps) {
   });
   byId('btn-open-feedback').addEventListener('click', () => {
     returnSheet = 'menu';
+    byId('feedback-status').textContent = '';
     setSheet('feedback');
   });
   byId('btn-install-pwa').addEventListener('click', () => void deps.installCtrl.triggerNativeInstall());
@@ -456,12 +458,14 @@ export function createSheetsController(deps: SheetsDeps) {
     renderSettingsSheet();
   });
   byId<HTMLSelectElement>('select-language').addEventListener('change', (e) => {
-    deps.store.settings.language = (e.target as HTMLSelectElement).value as AppStore['settings']['language'];
+    const val = (e.target as HTMLSelectElement).value;
+    deps.store.settings.language = isLanguagePref(val) ? val : 'auto';
     setLanguagePref(deps.store.settings.language);
     document.documentElement.lang = getLocale();
     hydrateI18n();
     saveStore(deps.store);
     renderSettingsSheet();
+    deps.onLanguageChange();
   });
 
   // Profile / Sync sheet
@@ -474,7 +478,7 @@ export function createSheetsController(deps: SheetsDeps) {
   });
   byId('btn-gen-sync').addEventListener('click', async () => {
     const res = await deps.backend.createSyncCode(deps.store);
-    byId('sync-code-display').textContent = res ? res.code : 'Offline / Mock mode';
+    byId('sync-code-display').textContent = res ? res.code : t('profile.syncOffline');
   });
   byId('btn-redeem-sync').addEventListener('click', async () => {
     const code = byId<HTMLInputElement>('input-sync-code').value;

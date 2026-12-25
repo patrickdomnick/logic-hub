@@ -451,6 +451,7 @@ async function boot(): Promise<void> {
     getSnapshot: () => sim.getSnapshot(),
     getLocalSolarHours,
     applySolarAndTheme,
+    onLanguageChange: () => renderHud(sim.getSnapshot()),
     startGameLevel,
     startGameDaily,
     restartCurrent,
