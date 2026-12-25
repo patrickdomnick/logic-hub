@@ -855,6 +855,7 @@ test('Steps game (Mobile & Desktop): sculpted rooms, walls, chevrons, drag, hint
   await page.evaluate(async () => {
     await window.__GAME_TEST__!.selectGame('steps');
     window.__GAME_TEST__!.startLevel(0);
+    window.__GAME_TEST__!.setBatterySaver(true);
     await window.__GAME_TEST__!.stepTicks(6);
   });
   expect(await page.evaluate(() => window.__GAME_TEST__!.getActiveGameId())).toBe('steps');
